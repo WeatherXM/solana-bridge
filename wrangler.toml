@@ -1,9 +1,11 @@
 name = "solana-bridge"
+main = "worker/index.js"
 compatibility_date = "2026-06-11"
 
 [assets]
 directory = "./build"
-not_found_handling = "single-page-application"
+binding = "ASSETS"
+not_found_handling = "none"
 
 [[routes]]
 pattern = "bridge-solana.weatherxm.network"
