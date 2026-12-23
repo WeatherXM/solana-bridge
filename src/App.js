@@ -2,14 +2,21 @@ import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import WormholeConnect from '@wormhole-foundation/wormhole-connect';
 
-const config: WormholeConnectConfig = {
+const appOrigin =
+  typeof window !== 'undefined' && window.location && window.location.origin
+    ? window.location.origin
+    : 'https://bridge-solana.weatherxm.network';
+
+const wxmIconUrl = appOrigin + '/logo192.png';
+
+const config = {
   networks: ['ethereum', 'solana'],
   walletConnectProjectId: '7f190010b21bea4204fc338d8946d9d9',
   routes: ['nttManual'],
   rpcs: {
-      solana: 'https://solana-rpc.publicnode.com',
-      ethereum: 'https://rpc.mevblocker.io'
-    },
+    solana: appOrigin + '/rpc/solana',
+    ethereum: appOrigin + '/rpc/ethereum',
+  },
   tokens: ['WXMeth', 'WXMsolana'],
   tokensConfig: {
     WXMeth: {
@@ -20,7 +27,7 @@ const config: WormholeConnectConfig = {
         chain: 'ethereum',
         address: '0xde654f497A563dd7A121c176a125dD2F11F13a83',
       },
-      icon: "https://bafybeicqkide5bkqq4aqxtdaru2ne2mczye4x2eothuiis5hfoiml4vflm.ipfs.dweb.link/",
+      icon: wxmIconUrl,
       coinGeckoId: 'weatherxm-network',
       color: '#FFFFFF',
       decimals: {
@@ -41,13 +48,13 @@ const config: WormholeConnectConfig = {
         chain: 'solana',
         address: 'wxmJYe17a2oGJZJ1wDe6ZyRKUKmrLj2pJsavEdTVhPP',
       },
-      icon: "https://bafybeicqkide5bkqq4aqxtdaru2ne2mczye4x2eothuiis5hfoiml4vflm.ipfs.dweb.link/",
+      icon: wxmIconUrl,
       coinGeckoId: 'weatherxm-network',
-      color: '#FFFFF',
+      color: '#FFFFFF',
       decimals: {
         default: 9,
       },
-    }
+    },
   },
   nttGroups: {
     SOLANA_WXM: {
@@ -76,13 +83,13 @@ const config: WormholeConnectConfig = {
         },
       ],
     },
-  }
+  },
 };
 
-const theme: WormholeConnectPartialTheme = {
+const theme = {
   background: {
-    default: '#00000'
-  }
+    default: '#000000',
+  },
 };
 
 function GitHubRepoLink() {
