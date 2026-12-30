@@ -139,18 +139,32 @@ jobs:
           REQUIRE_ATTESTATION: '1'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for host in https://bridge.weatherxm.network https://bridge-solana.weatherxm.network; do
-            ok=0
-            for attempt in 1 2 3 4 5 6 7 8 9; do
-              echo "[attempt $attempt/9] Verifying $host ..."
-              if node scripts/verify-live.mjs "$host"; then
-                ok=1
-                break
-              fi
-              sleep 10
-            done
-            if [ "$ok" -ne 1 ]; then
-              echo "Verification failed for $host after 9 attempts."
-              exit 1
+          ok=0
+          for attempt in 1 2 3 4 5 6 7 8 9; do
+            echo "[attempt $attempt/9] Verifying https://bridge.weatherxm.network ..."
+            if node scripts/verify-live.mjs https://bridge.weatherxm.network; then
+              ok=1
+              break
             fi
+            sleep 10
           done
+          if [ "$ok" -ne 1 ]; then
+            echo "Sigstore verification failed for https://bridge.weatherxm.network after 9 attempts."
+            exit 1
+          fi
+
+          redir_ok=0
+          for attempt in 1 2 3 4 5 6; do
+            echo "[attempt $attempt/6] Verifying 301 redirect on https://bridge-solana.weatherxm.network ..."
+            hdrs=$(curl -sSI --max-time 15 https://bridge-solana.weatherxm.network/ | tr -d '\r')
+            if echo "$hdrs" | grep -qiE '^HTTP/[0-9.]+ 301' && echo "$hdrs" | grep -qi '^location: https://bridge.weatherxm.network/#ethereum-solana$'; then
+              echo "PASS 301 https://bridge-solana.weatherxm.network/ -> https://bridge.weatherxm.network/#ethereum-solana"
+              redir_ok=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$redir_ok" -ne 1 ]; then
+            echo "Legacy 301 redirect check failed for https://bridge-solana.weatherxm.network/"
+            exit 1
+          fi
