@@ -370,21 +370,69 @@ export default function WttBridge({ onNavigate, directionRequest }) {
   const needsDestinationGas = account && destinationEth !== null && destinationEth === BigInt(0);
   const pending = history.filter((e) => e.status !== 'claimed').length;
   const transfersRef = useRef(null);
-  const showTransfers = () => {
-    if (transfersRef.current) transfersRef.current.scrollIntoView({ block: 'start' });
-  };
+
+  const transfersCard = (
+    <div className={'wxb-card' + (pending > 0 ? ' wxb-card-active' : '')} ref={transfersRef}>
+      <section aria-labelledby="wxb-transfers-title">
+        <h3 id="wxb-transfers-title" className="wxb-section-title">
+          {pending > 0 && <span className="wxb-dot wxb-dot-live" aria-hidden="true" />}
+          Your transfers {pending > 0 && <span className="wxb-count">{pending} in progress</span>}
+        </h3>
+        {history.length === 0 ? (
+          <p className="wxb-note">Nothing here yet. Transfers are saved in this browser, so you can close the page and come back.</p>
+        ) : (
+          <ul className="wxb-transfers">
+            {history.map((entry) => (
+              <TransferItem
+                key={entry.txHash}
+                entry={entry}
+                account={account}
+                onUpdate={updateEntry}
+                onRemove={dropEntry}
+                onClaimed={refreshBalances}
+                onOpenHowItWorks={() => setShowHowModal(true)}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <details className="wxb-details wxb-resume" ref={resumeDetailsRef}>
+        <summary>Can’t see your transfer? Find it</summary>
+        <p className="wxb-note">
+          Paste the transaction hash from the chain you sent from. It is in your wallet’s activity. This works
+          from any device.
+        </p>
+        <form className="wxb-resume-form" onSubmit={onResume}>
+          <label className="wxb-sr" htmlFor="wxb-resume-hash">
+            Transaction hash
+          </label>
+          <input
+            ref={resumeInputRef}
+            id="wxb-resume-hash"
+            type="text"
+            spellCheck="false"
+            autoComplete="off"
+            placeholder="0x… transaction hash"
+            value={resumeInput}
+            onChange={(e) => setResumeInput(e.target.value)}
+          />
+          <button type="submit" className="wxb-button wxb-button-secondary" disabled={resumeBusy}>
+            {resumeBusy ? 'Looking…' : 'Find transfer'}
+          </button>
+        </form>
+        {resumeError && (
+          <p className="wxb-error" role="alert">
+            {resumeError}
+          </p>
+        )}
+      </details>
+    </div>
+  );
 
   return (
     <div className="wxb-stack">
-      {pending > 0 && (
-        <button type="button" className="wxb-pending" onClick={showTransfers}>
-          <span className="wxb-dot wxb-dot-live" />
-          <span>
-            {pending === 1 ? '1 transfer' : pending + ' transfers'} in progress
-          </span>
-          <span className="wxb-pending-go">View ↓</span>
-        </button>
-      )}
+      {pending > 0 && transfersCard}
 
       <div className="wxb-card">
         <div className="wxb-card-head wxb-card-head-row">
@@ -532,61 +580,7 @@ export default function WttBridge({ onNavigate, directionRequest }) {
         </details>
       </div>
 
-      <div className="wxb-card" ref={transfersRef}>
-        <section aria-labelledby="wxb-transfers-title">
-          <h3 id="wxb-transfers-title" className="wxb-section-title">
-            Your transfers {pending > 0 && <span className="wxb-count">{pending} in progress</span>}
-          </h3>
-          {history.length === 0 ? (
-            <p className="wxb-note">Nothing here yet. Transfers are saved in this browser, so you can close the page and come back.</p>
-          ) : (
-            <ul className="wxb-transfers">
-              {history.map((entry) => (
-                <TransferItem
-                  key={entry.txHash}
-                  entry={entry}
-                  account={account}
-                  onUpdate={updateEntry}
-                  onRemove={dropEntry}
-                  onClaimed={refreshBalances}
-                  onOpenHowItWorks={() => setShowHowModal(true)}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <details className="wxb-details wxb-resume" ref={resumeDetailsRef}>
-          <summary>Can’t see your transfer? Find it</summary>
-          <p className="wxb-note">
-            Paste the transaction hash from the chain you sent from. It is in your wallet’s activity. This works
-            from any device.
-          </p>
-          <form className="wxb-resume-form" onSubmit={onResume}>
-            <label className="wxb-sr" htmlFor="wxb-resume-hash">
-              Transaction hash
-            </label>
-            <input
-              ref={resumeInputRef}
-              id="wxb-resume-hash"
-              type="text"
-              spellCheck="false"
-              autoComplete="off"
-              placeholder="0x… transaction hash"
-              value={resumeInput}
-              onChange={(e) => setResumeInput(e.target.value)}
-            />
-            <button type="submit" className="wxb-button wxb-button-secondary" disabled={resumeBusy}>
-              {resumeBusy ? 'Looking…' : 'Find transfer'}
-            </button>
-          </form>
-          {resumeError && (
-            <p className="wxb-error" role="alert">
-              {resumeError}
-            </p>
-          )}
-        </details>
-      </div>
+      {pending === 0 && transfersCard}
 
       <p className="wxb-note wxb-note-center">
         Is your WXM on Ethereum?{' '}

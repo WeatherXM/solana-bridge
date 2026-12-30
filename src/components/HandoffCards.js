@@ -44,8 +44,8 @@ function SwapWarning() {
     <div className="wxb-callout wxb-callout-danger" role="note">
       <strong>Bridge your WXM. Don’t swap it.</strong>
       <p>
-        Avoid “cross-chain swaps” in wallets and DEX apps. Swap quotes for WXM have shown up to 99% slippage.
-        Bridging is 1:1.
+        Avoid “cross-chain swaps” in wallets and DEX apps — cross-chain swap quotes can suffer severe slippage.
+        Bridging moves your WXM 1:1.
       </p>
     </div>
   );
@@ -57,7 +57,7 @@ function BaseWarning() {
       <strong>Two ways to lose WXM</strong>
       <ul>
         <li>
-          <b>Swapping instead of bridging.</b> Swap quotes in wallets and DEX apps have shown up to 99% slippage.
+          <b>Swapping instead of bridging.</b> Cross-chain swaps in wallets and DEX apps can suffer severe slippage — always bridge 1:1.
         </li>
         <li>
           <b>Sending Ethereum WXM straight to Base with Wormhole.</b> You would get a different, unsupported
