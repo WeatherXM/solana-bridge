@@ -30,9 +30,32 @@ export function isRouteId(value) {
  * existing links keep landing on the same bridge they always did.
  */
 export function resolveInitialRoute({ hostname = '', hash = '' } = {}) {
-  const fromHash = String(hash).replace(/^#\/?/, '').toLowerCase();
+  const rawHash = String(hash).replace(/^#\/?/, '');
+  const fromHash = rawHash.split('?')[0].toLowerCase();
   if (isRouteId(fromHash)) return fromHash;
   if (Object.prototype.hasOwnProperty.call(ALIASES, fromHash)) return ALIASES[fromHash];
   if (String(hostname).toLowerCase().startsWith('bridge-solana.')) return SOLANA_ROUTE;
   return DEFAULT_ROUTE;
+}
+
+const TX_HASH_RE = /^0x[0-9a-fA-F]{64}$/;
+
+/**
+ * Extracts a valid 0x source transaction hash from a shareable resume URL
+ * (e.g. /#arbitrum-base?tx=0x... or /?tx=0x...), or null if absent/invalid.
+ */
+export function extractResumeTxFromUrl({ search = '', hash = '' } = {}) {
+  const candidates = [];
+  const hashQueryIndex = String(hash).indexOf('?');
+  if (hashQueryIndex !== -1) candidates.push(String(hash).slice(hashQueryIndex + 1));
+  if (search) candidates.push(String(search).replace(/^\?/, ''));
+  for (const query of candidates) {
+    try {
+      const tx = new URLSearchParams(query).get('tx');
+      if (tx && TX_HASH_RE.test(tx.trim())) return tx.trim().toLowerCase();
+    } catch {
+      // ignore malformed query strings
+    }
+  }
+  return null;
 }

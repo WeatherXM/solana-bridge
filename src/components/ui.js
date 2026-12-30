@@ -9,29 +9,29 @@ export function shortAddress(address) {
 export function WeatherXMLogo() {
   return (
     <svg className="wxb-logo" viewBox="0 0 500 76" fill="none" role="img" aria-label="WeatherXM">
-      <path d="M401.896 37.6967L412.789 56.565H391.002L401.896 37.6967Z" fill="white" fill-opacity="0.6" />
-      <path d="M401.896 37.697L391.002 18.8286H412.789L401.896 37.697Z" fill="white" fill-opacity="0.45" />
-      <path d="M401.894 37.697H423.681L412.788 56.5654L401.894 37.697Z" fill="white" fill-opacity="0.65" />
-      <path d="M401.894 37.697L412.788 18.8286L423.681 37.697H401.894Z" fill="white" fill-opacity="0.7" />
-      <path d="M467.252 37.6968L456.359 18.8282H478.146L467.252 37.6968Z" fill="white" fill-opacity="0.45" />
-      <path d="M467.254 37.697H445.467L456.36 18.8286L467.254 37.697Z" fill="white" fill-opacity="0.55" />
-      <path d="M467.259 37.697L456.365 56.5654L445.471 37.697H467.259Z" fill="white" fill-opacity="0.65" />
-      <path d="M499.93 18.8284H478.143L489.036 -0.039917L499.93 18.8284Z" fill="white" fill-opacity="0.9" />
-      <path d="M499.93 18.828L489.036 37.6964L478.143 18.828H499.93Z" fill="white" fill-opacity="0.75" />
-      <path d="M434.574 18.8286L423.68 -0.0397949H445.468L434.574 18.8286Z" fill="white" fill-opacity="0.95" />
-      <path d="M434.574 18.8286H456.361L445.468 37.697L434.574 18.8286Z" fill="white" fill-opacity="0.45" />
-      <path d="M434.573 18.8286H412.786L423.68 -0.0397949L434.573 18.8286Z" fill="white" fill-opacity="0.9" />
-      <path d="M434.574 18.8286L445.467 -0.039917L456.361 18.8286H434.574Z" fill="white" fill-opacity="0.3" />
-      <path d="M434.573 18.8285L423.68 37.6969L412.786 18.8285H434.573Z" fill="white" fill-opacity="0.75" />
-      <path d="M401.896 -0.039917L412.789 18.8284H391.002L401.896 -0.039917Z" fill="white" fill-opacity="0.5" />
-      <path d="M401.897 -0.039917L391.004 18.8284L380.11 -0.039917H401.897Z" fill="white" fill-opacity="0.6" />
-      <path d="M467.252 -0.039917L478.146 18.8284H456.359L467.252 -0.039917Z" fill="white" fill-opacity="0.3" />
-      <path d="M467.251 -0.039917H489.038L478.144 18.8284L467.251 -0.039917Z" fill="white" fill-opacity="0.95" />
-      <path d="M434.574 56.5653L445.467 75.4337H423.68L434.574 56.5653Z" fill="white" fill-opacity="0.55" />
-      <path d="M434.573 56.5654H412.786L423.68 37.697L434.573 56.5654Z" fill="white" fill-opacity="0.4" />
-      <path d="M434.574 56.5653L423.68 75.4339L412.786 56.5653H434.574Z" fill="white" fill-opacity="0.45" />
-      <path d="M401.896 75.4337L391.002 56.5653H412.789L401.896 75.4337Z" fill="white" fill-opacity="0.55" />
-      <path d="M401.897 75.4337H380.11L391.004 56.5653L401.897 75.4337Z" fill="white" fill-opacity="0.5" />
+      <path d="M401.896 37.6967L412.789 56.565H391.002L401.896 37.6967Z" fill="white" fillOpacity="0.6" />
+      <path d="M401.896 37.697L391.002 18.8286H412.789L401.896 37.697Z" fill="white" fillOpacity="0.45" />
+      <path d="M401.894 37.697H423.681L412.788 56.5654L401.894 37.697Z" fill="white" fillOpacity="0.65" />
+      <path d="M401.894 37.697L412.788 18.8286L423.681 37.697H401.894Z" fill="white" fillOpacity="0.7" />
+      <path d="M467.252 37.6968L456.359 18.8282H478.146L467.252 37.6968Z" fill="white" fillOpacity="0.45" />
+      <path d="M467.254 37.697H445.467L456.36 18.8286L467.254 37.697Z" fill="white" fillOpacity="0.55" />
+      <path d="M467.259 37.697L456.365 56.5654L445.471 37.697H467.259Z" fill="white" fillOpacity="0.65" />
+      <path d="M499.93 18.8284H478.143L489.036 -0.039917L499.93 18.8284Z" fill="white" fillOpacity="0.9" />
+      <path d="M499.93 18.828L489.036 37.6964L478.143 18.828H499.93Z" fill="white" fillOpacity="0.75" />
+      <path d="M434.574 18.8286L423.68 -0.0397949H445.468L434.574 18.8286Z" fill="white" fillOpacity="0.95" />
+      <path d="M434.574 18.8286H456.361L445.468 37.697L434.574 18.8286Z" fill="white" fillOpacity="0.45" />
+      <path d="M434.573 18.8286H412.786L423.68 -0.0397949L434.573 18.8286Z" fill="white" fillOpacity="0.9" />
+      <path d="M434.574 18.8286L445.467 -0.039917L456.361 18.8286H434.574Z" fill="white" fillOpacity="0.3" />
+      <path d="M434.573 18.8285L423.68 37.6969L412.786 18.8285H434.573Z" fill="white" fillOpacity="0.75" />
+      <path d="M401.896 -0.039917L412.789 18.8284H391.002L401.896 -0.039917Z" fill="white" fillOpacity="0.5" />
+      <path d="M401.897 -0.039917L391.004 18.8284L380.11 -0.039917H401.897Z" fill="white" fillOpacity="0.6" />
+      <path d="M467.252 -0.039917L478.146 18.8284H456.359L467.252 -0.039917Z" fill="white" fillOpacity="0.3" />
+      <path d="M467.251 -0.039917H489.038L478.144 18.8284L467.251 -0.039917Z" fill="white" fillOpacity="0.95" />
+      <path d="M434.574 56.5653L445.467 75.4337H423.68L434.574 56.5653Z" fill="white" fillOpacity="0.55" />
+      <path d="M434.573 56.5654H412.786L423.68 37.697L434.573 56.5654Z" fill="white" fillOpacity="0.4" />
+      <path d="M434.574 56.5653L423.68 75.4339L412.786 56.5653H434.574Z" fill="white" fillOpacity="0.45" />
+      <path d="M401.896 75.4337L391.002 56.5653H412.789L401.896 75.4337Z" fill="white" fillOpacity="0.55" />
+      <path d="M401.897 75.4337H380.11L391.004 56.5653L401.897 75.4337Z" fill="white" fillOpacity="0.5" />
       <path d="M51.103 0.0427246L45.3402 18.2418L41.5347 29.8182L31.8035 0.0427246H26.0407L16.4182 29.9798L12.6126 18.2418L6.79561 0.0427246H0L12.9932 37.7332H19.8432L24.0836 24.8645L28.9765 10.1115L33.8693 24.8645L38.0553 37.7332H45.0686L57.8986 0.0427246H51.103Z" fill="white" />
       <path d="M69.6303 31.972V21.4186H90.3978V15.8189H69.6303V5.75014H91.322V0.0427246H63.324V37.7332H91.6482V31.972H69.6303Z" fill="white" />
       <path d="M129.274 37.7332H136.179L119.163 0.0427246H112.095L95.0247 37.7332H101.875L105.354 29.9259H125.795L129.274 37.7332ZM115.575 6.39626L123.349 24.2184H107.8L115.575 6.39626Z" fill="white" />

@@ -530,6 +530,17 @@ describe('route / tab selection', () => {
     expect(resolveInitialRoute({ hostname: 'bridge.weatherxm.network', hash: '#/ethereum-base' })).toBe('ethereum-base');
     expect(resolveInitialRoute({ hostname: 'bridge.weatherxm.network', hash: '#__proto__' })).toBe('arbitrum-base');
     expect(resolveInitialRoute({ hostname: 'bridge-solana.weatherxm.network', hash: '#nope' })).toBe('ethereum-solana');
+    expect(resolveInitialRoute({ hostname: 'bridge.weatherxm.network', hash: '#arbitrum-base?tx=0x' + 'aa'.repeat(32) })).toBe('arbitrum-base');
+  });
+
+  test('extractResumeTxFromUrl extracts valid 0x tx hashes and rejects malformed values', () => {
+    const { extractResumeTxFromUrl } = require('../routes');
+    const valid = '0x' + 'Ab'.repeat(32);
+    expect(extractResumeTxFromUrl({ hash: '#arbitrum-base?tx=' + valid })).toBe(valid.toLowerCase());
+    expect(extractResumeTxFromUrl({ search: '?tx=' + valid })).toBe(valid.toLowerCase());
+    expect(extractResumeTxFromUrl({ hash: '#arbitrum-base?tx=0x1234' })).toBeNull();
+    expect(extractResumeTxFromUrl({ hash: '#arbitrum-base?tx=<script>' })).toBeNull();
+    expect(extractResumeTxFromUrl({})).toBeNull();
   });
 });
 

@@ -41,7 +41,7 @@ function stepIndex(phase) {
  * Everything needed for the claim is re-derived from chain + Wormholescan, so
  * this works identically for a fresh transfer and one resumed by tx hash.
  */
-export default function TransferItem({ entry, account, onUpdate, onRemove, onClaimed }) {
+export default function TransferItem({ entry, account, onUpdate, onRemove, onClaimed, onOpenHowItWorks }) {
   const { txHash, sourceKey } = entry;
   const source = getChain(sourceKey);
   const destinationKey = otherChainKey(sourceKey);
@@ -53,6 +53,7 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
   const [transientNote, setTransientNote] = useState('');
   const [now, setNow] = useState(Date.now());
   const [attempt, setAttempt] = useState(0);
+  const [copiedLink, setCopiedLink] = useState(false);
   const claimLock = useRef(false);
   const entryRef = useRef(entry);
   entryRef.current = entry;
@@ -200,6 +201,20 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
     }
   }, [claim, account, destinationKey, sourceKey, txHash, onUpdate, onClaimed]);
 
+  const onCopyResumeLink = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const url = window.location.origin + '/#arbitrum-base?tx=' + txHash;
+    const mark = () => {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(url).then(mark).catch(() => window.prompt('Copy this resume link:', url));
+    } else {
+      window.prompt('Copy this resume link:', url);
+    }
+  }, [txHash]);
+
   const waiting = phase === 'confirming' || phase === 'signing';
   const elapsed = entry.createdAt ? Math.max(0, now - entry.createdAt) : null;
   const percent = elapsed === null ? null : Math.min(95, Math.round((elapsed / EXPECTED_MS) * 100));
@@ -248,7 +263,12 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
             {phase === 'confirming'
               ? 'Confirming on ' + source.name + '…'
               : 'Usually 15–20 minutes from when you sent it.'}{' '}
-            You can close this page. Come back in this browser to claim on {destination.name}.
+            You can close this page — your WXM stays safe on-chain until you claim on {destination.name}.{' '}
+            {onOpenHowItWorks && (
+              <button type="button" className="wxb-link" onClick={onOpenHowItWorks}>
+                How claiming &amp; recovery work
+              </button>
+            )}
           </p>
           {transientNote && <p className="wxb-note">{transientNote}</p>}
         </>
@@ -299,6 +319,11 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
         <TxLink href={source.explorer + '/tx/' + txHash}>Sent tx {shortAddress(txHash)}</TxLink>
         {entry.claimTxHash && <TxLink href={destination.explorer + '/tx/' + entry.claimTxHash}>Claim tx</TxLink>}
         <TxLink href={WORMHOLESCAN_UI + '/#/tx/' + txHash}>Wormholescan</TxLink>
+        {phase !== 'claimed' && (
+          <button type="button" className="wxb-link" onClick={onCopyResumeLink}>
+            {copiedLink ? 'Resume link copied ✓' : 'Copy resume link'}
+          </button>
+        )}
         {recipient && <span title={recipient}>To {shortAddress(recipient)}</span>}
         {(phase === 'claimed' || phase === 'error') && (
           <button

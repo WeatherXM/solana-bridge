@@ -1250,3 +1250,102 @@ div.wxb-callout-danger {
     font-size: 11px;
   }
 }
+
+/* ---------------------------------------------------------------- modal */
+
+.wxb-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.wxb-modal {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--wxb-surface);
+  border: 1px solid var(--wxb-line);
+  border-radius: 16px;
+  padding: 22px 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.wxb-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.wxb-modal-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: #ffffff;
+}
+
+.wxb-modal-close {
+  appearance: none;
+  border: 1px solid var(--wxb-line);
+  background: var(--wxb-surface-2);
+  color: var(--wxb-muted);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.wxb-modal-close:hover {
+  color: #ffffff;
+  border-color: #3f3f46;
+}
+
+.wxb-modal-body {
+  font-size: 14px;
+  color: #d4d4d8;
+  line-height: 1.55;
+}
+
+.wxb-modal-body p {
+  margin: 0 0 14px;
+}
+
+.wxb-modal-body strong {
+  color: #ffffff;
+}
+
+.wxb-modal-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  background: var(--wxb-surface-2);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.wxb-modal-list {
+  margin: 0 0 18px;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wxb-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--wxb-line);
+}

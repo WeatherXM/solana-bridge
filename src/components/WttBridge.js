@@ -20,6 +20,7 @@ import {
   waitForReceipt,
 } from '../wtt/rpc';
 import { getProvider, readWalletChainId, sendGuardedTransaction, switchChain, useWallet } from '../wtt/wallet';
+import { extractResumeTxFromUrl } from '../routes';
 import TransferItem from './TransferItem';
 import { ChainIcon, ContractBadge, shortAddress } from './ui';
 
@@ -88,10 +89,14 @@ export default function WttBridge({ onNavigate, directionRequest }) {
   const [resumeInput, setResumeInput] = useState('');
   const [resumeError, setResumeError] = useState('');
   const [resumeBusy, setResumeBusy] = useState(false);
+  const [showHowModal, setShowHowModal] = useState(false);
   const [walletCheck, setWalletCheck] = useState({ status: 'idle', reason: '' });
   const invariantsOk = useRef(false);
   const submitLock = useRef(false);
   const resumeLock = useRef(false);
+  const urlResumedRef = useRef(false);
+  const resumeDetailsRef = useRef(null);
+  const resumeInputRef = useRef(null);
 
   // ---- live balances on both chains -------------------------------------
   const refreshBalances = useCallback(async () => {
@@ -271,14 +276,13 @@ export default function WttBridge({ onNavigate, directionRequest }) {
   };
 
   // ---- resume / claim by source tx hash ----------------------------------
-  const onResume = async (event) => {
-    event.preventDefault();
-    if (resumeLock.current) return;
-    const txHash = resumeInput.trim().toLowerCase();
+  const lookupAndResume = useCallback(async (rawHash) => {
+    if (resumeLock.current) return false;
+    const txHash = String(rawHash || '').trim().toLowerCase();
     setResumeError('');
     if (!isTxHash(txHash)) {
       setResumeError('Paste the full source transaction hash (0x followed by 64 hex characters).');
-      return;
+      return false;
     }
     resumeLock.current = true;
     setResumeBusy(true);
@@ -298,13 +302,42 @@ export default function WttBridge({ onNavigate, directionRequest }) {
         )
       );
       setResumeInput('');
+      return true;
     } catch (err) {
       setResumeError(errorMessage(err));
+      return false;
     } finally {
       resumeLock.current = false;
       setResumeBusy(false);
     }
+  }, []);
+
+  const onResume = async (event) => {
+    event.preventDefault();
+    await lookupAndResume(resumeInput);
   };
+
+  // Auto-resume read-only lookup when opened via a shareable #arbitrum-base?tx=0x... link.
+  useEffect(() => {
+    if (urlResumedRef.current || typeof window === 'undefined' || !window.location) return;
+    const urlTx = extractResumeTxFromUrl(window.location);
+    if (!urlTx) return;
+    urlResumedRef.current = true;
+    lookupAndResume(urlTx).then((ok) => {
+      if (ok && transfersRef.current) transfersRef.current.scrollIntoView({ block: 'start' });
+      if (!ok && resumeDetailsRef.current) resumeDetailsRef.current.open = true;
+    });
+  }, [lookupAndResume]);
+
+  // Close 'Why 2 steps?' modal on Escape.
+  useEffect(() => {
+    if (!showHowModal || typeof window === 'undefined') return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setShowHowModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showHowModal]);
 
   // ---- primary button ----------------------------------------------------
   const walletChainKey = chainKeyFromChainId(chainId);
@@ -426,7 +459,12 @@ export default function WttBridge({ onNavigate, directionRequest }) {
             <span className="wxb-step-num">2</span>
             <div>
               <strong>Claim on {destination.name}</strong>
-              <span>Come back in about 15–20 minutes and claim your WXM.</span>
+              <span>
+                Come back in about 15–20 minutes and claim your WXM.{' '}
+                <button type="button" className="wxb-link" onClick={() => setShowHowModal(true)}>
+                  Why 2 steps? What if I lose this page?
+                </button>
+              </span>
             </div>
           </li>
         </ol>
@@ -511,13 +549,14 @@ export default function WttBridge({ onNavigate, directionRequest }) {
                   onUpdate={updateEntry}
                   onRemove={dropEntry}
                   onClaimed={refreshBalances}
+                  onOpenHowItWorks={() => setShowHowModal(true)}
                 />
               ))}
             </ul>
           )}
         </section>
 
-        <details className="wxb-details wxb-resume">
+        <details className="wxb-details wxb-resume" ref={resumeDetailsRef}>
           <summary>Can’t see your transfer? Find it</summary>
           <p className="wxb-note">
             Paste the transaction hash from the chain you sent from. It is in your wallet’s activity. This works
@@ -528,6 +567,7 @@ export default function WttBridge({ onNavigate, directionRequest }) {
               Transaction hash
             </label>
             <input
+              ref={resumeInputRef}
               id="wxb-resume-hash"
               type="text"
               spellCheck="false"
@@ -554,6 +594,96 @@ export default function WttBridge({ onNavigate, directionRequest }) {
           See how to reach Base in 2 steps
         </button>
       </p>
+
+      {showHowModal && (
+        <div
+          className="wxb-modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowHowModal(false);
+          }}
+        >
+          <div
+            className="wxb-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wxb-how-modal-title"
+          >
+            <div className="wxb-modal-head">
+              <h3 id="wxb-how-modal-title">Why bridging takes 2 steps (and how to resume anytime)</h3>
+              <button
+                type="button"
+                className="wxb-modal-close"
+                onClick={() => setShowHowModal(false)}
+                aria-label="Close dialog"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="wxb-modal-body">
+              <p>
+                <strong>Why isn’t Step 2 automatic?</strong>
+                <br />
+                The Wormhole Token Bridge is pull-based. When you send WXM on {source.name}, the Wormhole Guardian
+                network waits about 15–20 minutes for finality and signs a cryptographic proof (VAA). Guardians only
+                sign — they don’t submit transactions or pay gas on {destination.name}. Clicking{' '}
+                <strong>Claim on {destination.name}</strong> submits that signed proof so the bridge contract delivers
+                your WXM 1:1 (needs a tiny amount of ETH on {destination.name} for gas, typically under $0.02).
+              </p>
+
+              <p>
+                <strong>What if I close this tab or lose the link?</strong>
+                <br />
+                Your WXM is completely safe on-chain and <strong>never expires</strong>. You can finish Step 2
+                minutes, days, or months later in any of these 3 ways:
+              </p>
+
+              <ol className="wxb-modal-list">
+                <li>
+                  <strong>Re-open this page in the same browser:</strong> your in-progress transfer is saved
+                  automatically under <em>Your transfers</em>.
+                </li>
+                <li>
+                  <strong>Save a direct resume link:</strong> after sending, click <em>Copy resume link</em> on your
+                  transfer card to bookmark or send yourself a link that re-opens Step 2 on any device.
+                </li>
+                <li>
+                  <strong>Lost everything or switched devices?</strong> Open your wallet activity (MetaMask / Rabby)
+                  or {source.name}’s block explorer, copy the <code>0x…</code> transaction hash from Step 1, and paste
+                  it into <em>Can’t see your transfer? Find it</em> below.
+                </li>
+              </ol>
+            </div>
+
+            <div className="wxb-modal-actions">
+              <button
+                type="button"
+                className="wxb-button wxb-button-secondary"
+                onClick={() => {
+                  setShowHowModal(false);
+                  if (resumeDetailsRef.current) {
+                    resumeDetailsRef.current.open = true;
+                    resumeDetailsRef.current.scrollIntoView({ block: 'center' });
+                  }
+                  setTimeout(() => {
+                    if (resumeInputRef.current) resumeInputRef.current.focus();
+                  }, 60);
+                }}
+              >
+                Find a transfer by hash
+              </button>
+              <button
+                type="button"
+                className="wxb-button wxb-button-primary"
+                onClick={() => setShowHowModal(false)}
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
