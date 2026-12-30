@@ -7,6 +7,34 @@ directory = "./build"
 binding = "ASSETS"
 not_found_handling = "none"
 
+# All-Chains WXM Bridge. Both hostnames serve the same Worker + assets:
+#   bridge.weatherxm.network         -> opens on the Arbitrum <-> Base tab
+#   bridge-solana.weatherxm.network  -> opens on the Ethereum <-> Solana tab (legacy URL, kept working)
+# The Worker name stays "solana-bridge" on purpose so existing secrets, the
+# workers.dev hostname and the legacy custom domain are preserved on deploy.
 [[routes]]
 pattern = "bridge-solana.weatherxm.network"
 custom_domain = true
+
+[[routes]]
+pattern = "bridge.weatherxm.network"
+custom_domain = true
+
+# RPC proxy routes: /rpc/ethereum, /rpc/solana, /rpc/arbitrum, /rpc/base, /rpc/health
+#
+# Secrets (set with `wrangler secret put`, never committed):
+#   ALCHEMY_API_KEY        shared key; upstream URL is derived per chain. The Alchemy app
+#                          must have Arbitrum and Base mainnet enabled, otherwise those two
+#                          routes return upstream errors and the UI falls back to public RPCs.
+#   ALCHEMY_ETH_RPC_URL    optional full-URL overrides, one per chain
+#   ALCHEMY_SOL_RPC_URL
+#   ALCHEMY_ARB_RPC_URL
+#   ALCHEMY_BASE_RPC_URL
+#
+# Optional per-IP rate limiting for /rpc/*. The Worker uses it only if the binding exists.
+# Uncomment and pick an unused namespace_id to enable:
+# [[unsafe.bindings]]
+# name = "RPC_RATE_LIMITER"
+# type = "ratelimit"
+# namespace_id = "1001"
+# simple = { limit = 300, period = 60 }
