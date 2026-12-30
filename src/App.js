@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Component, Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { ROUTES, SOLANA_ROUTE, resolveInitialRoute } from './routes';
 import WttBridge from './components/WttBridge';
 import { ArbitrumNativeCard, EthereumBaseCard } from './components/HandoffCards';
@@ -7,6 +7,36 @@ import { ArbitrumNativeCard, EthereumBaseCard } from './components/HandoffCards'
 const SolanaBridge = lazy(() => import('./components/SolanaBridge'));
 
 const REPO_URL = 'https://github.com/WeatherXM/solana-bridge';
+
+class SolanaErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="wxb-card">
+          <div className="wxb-card-head">
+            <h2>Ethereum ↔ Solana</h2>
+            <p>Could not load the Solana bridge bundle (a new version may have been deployed).</p>
+          </div>
+          <button
+            type="button"
+            className="wxb-button wxb-button-primary"
+            onClick={() => window.location.reload()}
+          >
+            Reload page
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function initialRoute() {
   if (typeof window === 'undefined' || !window.location) return resolveInitialRoute();
@@ -18,10 +48,14 @@ function App() {
   // Once opened, the Solana bridge stays mounted (hidden) so an in-flight NTT
   // transfer is not lost when the user looks at another tab.
   const [solanaOpened, setSolanaOpened] = useState(route === SOLANA_ROUTE);
+  const [directionRequest, setDirectionRequest] = useState(null);
 
-  const go = useCallback((id) => {
+  const go = useCallback((id, opts) => {
     setRoute(id);
     if (id === SOLANA_ROUTE) setSolanaOpened(true);
+    if (opts && opts.sourceKey) {
+      setDirectionRequest({ sourceKey: opts.sourceKey, nonce: Date.now() });
+    }
     if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
       window.history.replaceState(null, '', '#' + id);
     }
@@ -74,7 +108,7 @@ function App() {
           aria-labelledby="tab-arbitrum-base"
           hidden={route !== 'arbitrum-base'}
         >
-          <WttBridge onNavigate={go} />
+          <WttBridge onNavigate={go} directionRequest={directionRequest} />
         </section>
 
         {solanaOpened && (
@@ -84,9 +118,11 @@ function App() {
             aria-labelledby="tab-ethereum-solana"
             hidden={route !== SOLANA_ROUTE}
           >
-            <Suspense fallback={<p className="wxb-loading">Loading the Ethereum ↔ Solana bridge…</p>}>
-              <SolanaBridge />
-            </Suspense>
+            <SolanaErrorBoundary>
+              <Suspense fallback={<p className="wxb-loading">Loading the Ethereum ↔ Solana bridge…</p>}>
+                <SolanaBridge />
+              </Suspense>
+            </SolanaErrorBoundary>
           </section>
         )}
 

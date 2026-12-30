@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { WORMHOLESCAN_UI, WTT_DECIMALS, getChain, otherChainKey } from '../wtt/constants';
-import { formatAmount } from '../wtt/encoding';
+import { formatAmount, isAddress, sameAddress } from '../wtt/encoding';
 import { buildClaimTx, extractSequenceFromReceipt, validateTransferVaa } from '../wtt/guards';
 import { errorMessage, getReceipt, simulateClaim, waitForReceipt } from '../wtt/rpc';
 import { getProvider, sendGuardedTransaction, switchChain } from '../wtt/wallet';
@@ -9,6 +9,13 @@ import { TxLink, shortAddress } from './ui';
 
 const POLL_MS = 20000;
 const EXPECTED_MS = 18 * 60 * 1000;
+
+function isTransientError(err) {
+  if (!err) return false;
+  if (err.transient || err.transport) return true;
+  if (err.name === 'TypeError') return true;
+  return /failed to fetch|load failed|networkerror|network error/i.test(String(err.message || ''));
+}
 
 const STEPS = ['Sent', 'Guardians signing', 'Ready to claim', 'Claimed'];
 
@@ -34,28 +41,43 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
   const [phase, setPhase] = useState(entry.status === 'claimed' ? 'claimed' : 'confirming');
   const [claim, setClaim] = useState(null); // { vaaHex, recipient, amountWtt }
   const [error, setError] = useState('');
+  const [transientNote, setTransientNote] = useState('');
   const [now, setNow] = useState(Date.now());
   const [attempt, setAttempt] = useState(0);
+  const claimLock = useRef(false);
   const entryRef = useRef(entry);
   entryRef.current = entry;
 
   useEffect(() => {
     if (entry.status === 'claimed') {
+      setTransientNote('');
+      setError('');
       setPhase('claimed');
       return undefined;
     }
     let cancelled = false;
     let timer = null;
+    let running = false;
+    setError('');
+    setTransientNote('');
+
+    const schedule = (ms) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(tick, ms);
+    };
 
     const tick = async () => {
+      if (running || cancelled) return;
+      running = true;
       try {
         let { sequence } = entryRef.current;
         if (!sequence) {
           const receipt = await getReceipt(sourceKey, txHash);
           if (cancelled) return;
+          setTransientNote('');
           if (!receipt) {
             setPhase('confirming');
-            timer = setTimeout(tick, 5000);
+            schedule(5000);
             return;
           }
           sequence = extractSequenceFromReceipt(receipt, sourceKey).sequence;
@@ -64,9 +86,10 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
 
         const vaaHex = await fetchSignedVaa({ sourceKey, txHash, sequence });
         if (cancelled) return;
+        setTransientNote('');
         if (!vaaHex) {
           setPhase('signing');
-          timer = setTimeout(tick, POLL_MS);
+          schedule(POLL_MS);
           return;
         }
 
@@ -82,27 +105,51 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
         const amount = formatAmount(checked.amountWtt, WTT_DECIMALS);
         if (state === 'claimed') {
           onUpdate({ txHash, sourceKey, status: 'claimed', amount, recipient: checked.recipient });
+          setTransientNote('');
           setPhase('claimed');
           return;
         }
         onUpdate({ txHash, sourceKey, amount, recipient: checked.recipient });
         setClaim({ vaaHex, recipient: checked.recipient, amountWtt: checked.amountWtt });
         setError('');
+        setTransientNote('');
         setPhase('ready');
       } catch (err) {
         if (cancelled) return;
+        if (isTransientError(err)) {
+          setTransientNote('Connection hiccup — retrying automatically…');
+          setPhase((prev) => (prev === 'confirming' || prev === 'signing' ? prev : 'signing'));
+          schedule(POLL_MS);
+          return;
+        }
+        setTransientNote('');
         setError(errorMessage(err));
         setPhase('error');
+      } finally {
+        running = false;
       }
     };
 
+    const onWake = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      tick();
+    };
+
     tick();
+    if (typeof window !== 'undefined') window.addEventListener('online', onWake);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onWake);
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      if (typeof window !== 'undefined') window.removeEventListener('online', onWake);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onWake);
     };
-    // `attempt` re-runs the tracker after a manual retry.
-  }, [txHash, sourceKey, destinationKey, entry.status, attempt, onUpdate]);
+    // `attempt` and `entry.resumedAt` re-run the tracker after a manual retry or resume.
+  }, [txHash, sourceKey, destinationKey, entry.status, entry.resumedAt, attempt, onUpdate]);
 
   useEffect(() => {
     if (phase !== 'confirming' && phase !== 'signing') return undefined;
@@ -111,17 +158,20 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
   }, [phase]);
 
   const onClaim = useCallback(async () => {
-    if (!claim) return;
+    if (claimLock.current || !claim) return;
     const provider = getProvider();
     if (!provider || !account) {
       setError('Connect a wallet to claim');
       return;
     }
+    claimLock.current = true;
     setError('');
     setPhase('claiming');
     try {
       await switchChain(provider, destinationKey);
-      const tx = buildClaimTx({ destinationKey, account, vaaHex: claim.vaaHex });
+      const liveAccounts = await provider.request({ method: 'eth_accounts' });
+      const signer = Array.isArray(liveAccounts) && isAddress(liveAccounts[0]) ? liveAccounts[0] : account;
+      const tx = buildClaimTx({ destinationKey, account: signer, vaaHex: claim.vaaHex });
       // Someone else (or another tab) may have claimed since we last looked.
       if ((await simulateClaim(destinationKey, tx)) === 'claimed') {
         onUpdate({ txHash, sourceKey, status: 'claimed' });
@@ -136,6 +186,8 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
     } catch (err) {
       setError(errorMessage(err));
       setPhase('ready');
+    } finally {
+      claimLock.current = false;
     }
   }, [claim, account, destinationKey, sourceKey, txHash, onUpdate, onClaimed]);
 
@@ -165,7 +217,18 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
           <button
             type="button"
             className="wxb-link"
-            onClick={() => onRemove(txHash)}
+            onClick={() => {
+              if (
+                phase === 'error' &&
+                typeof window !== 'undefined' &&
+                !window.confirm(
+                  'Remove this transfer from your browser list? This does not cancel an on-chain transfer — save the source transaction hash first if it is unclaimed.'
+                )
+              ) {
+                return;
+              }
+              onRemove(txHash);
+            }}
             aria-label="Remove this transfer from the list"
           >
             Remove
@@ -200,13 +263,20 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
             You can close this page and come back: this transfer is saved in this browser, and you can always
             resume with the source transaction hash.
           </p>
+          {transientNote && <p className="wxb-note">{transientNote}</p>}
         </>
       )}
 
       {(phase === 'ready' || phase === 'claiming') && (
         <div className="wxb-transfer-claim">
+          {account && claim && !sameAddress(account, claim.recipient) && (
+            <p className="wxb-callout wxb-callout-warn" role="alert">
+              Heads up: this transfer delivers WXM to <code>{claim.recipient}</code>, not your connected wallet (
+              <code>{shortAddress(account)}</code>). Claiming will pay gas to deliver WXM to that recipient.
+            </p>
+          )}
           <p className="wxb-transfer-status">
-            Signed and ready. Claim to receive your WXM on {destination.name}. This needs a little ETH on{' '}
+            Signed and ready. Claim on {destination.name} to deliver the bridged WXM. This needs a little ETH on{' '}
             {destination.name} for gas.
           </p>
           <button

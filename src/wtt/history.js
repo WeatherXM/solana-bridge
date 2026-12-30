@@ -25,6 +25,7 @@ export function sanitizeEntry(entry) {
   if (isAddress(entry.recipient)) clean.recipient = entry.recipient;
   if (typeof entry.sequence === 'string' && /^\d+$/.test(entry.sequence)) clean.sequence = entry.sequence;
   if (isTxHash(entry.claimTxHash)) clean.claimTxHash = entry.claimTxHash.toLowerCase();
+  if (Number.isFinite(entry.resumedAt) && entry.resumedAt > 0) clean.resumedAt = entry.resumedAt;
   return clean;
 }
 
@@ -58,14 +59,33 @@ function save(entries) {
   }
 }
 
-/** Inserts or merges an entry (keyed by tx hash), newest first. Returns the new list. */
-export function upsertEntry(entries, entry) {
+function trimHistory(list) {
+  if (list.length <= HISTORY_LIMIT) return list;
+  // Keep unclaimed transfers ahead of claimed entries so active recoveries are not evicted.
+  const pending = list.filter((e) => e.status !== 'claimed');
+  const claimed = list.filter((e) => e.status === 'claimed');
+  return [...pending, ...claimed].slice(0, HISTORY_LIMIT);
+}
+
+/**
+ * Inserts or merges an entry (keyed by tx hash), newest first.
+ * Pass { reset: true } on manual Resume so stale cached status/metadata cannot skip chain checks.
+ */
+export function upsertEntry(entries, entry, { reset = false } = {}) {
   const clean = sanitizeEntry(entry);
   if (!clean) return entries;
   const existing = entries.find((e) => e.txHash === clean.txHash);
-  const merged = existing ? { ...existing, ...clean, createdAt: existing.createdAt || clean.createdAt } : clean;
-  if (existing && existing.status === 'claimed') merged.status = 'claimed';
-  const next = [merged, ...entries.filter((e) => e.txHash !== clean.txHash)].slice(0, HISTORY_LIMIT);
+  let merged;
+  if (reset) {
+    merged = {
+      ...clean,
+      createdAt: (existing && existing.createdAt) || clean.createdAt,
+    };
+  } else {
+    merged = existing ? { ...existing, ...clean, createdAt: existing.createdAt || clean.createdAt } : clean;
+    if (existing && existing.status === 'claimed') merged.status = 'claimed';
+  }
+  const next = trimHistory([merged, ...entries.filter((e) => e.txHash !== clean.txHash)]);
   save(next);
   return next;
 }

@@ -578,3 +578,89 @@ describe('sendGuardedTransaction (the only path to the wallet)', () => {
     await expect(sendGuardedTransaction(provider({ hash: 'ok' }), 'arbitrum', tx())).rejects.toThrow('invalid transaction hash');
   });
 });
+
+describe('EOA smart-wallet guard, RPC transport fallback, and resume history reset', () => {
+  const { checkEoaOnBothChains, isEoaCode, resetProxyCooldown, rpc } = require('./rpc');
+  const { upsertEntry, HISTORY_LIMIT } = require('./history');
+  const { pickVaaFromOperations } = require('./wormholescan');
+
+  test('isEoaCode allows empty 0x and 23-byte EIP-7702 delegations, rejects contract bytecode', () => {
+    expect(isEoaCode('0x')).toBe(true);
+    expect(isEoaCode('0xef01001111111111111111111111111111111111111111')).toBe(true);
+    expect(isEoaCode('0x6080604052')).toBe(false);
+    expect(isEoaCode('0xef01001111')).toBe(false);
+    expect(isEoaCode('not-hex')).toBe(false);
+    expect(isEoaCode(null)).toBe(false);
+  });
+
+  test('checkEoaOnBothChains blocks when either chain has smart-contract bytecode', async () => {
+    const origFetch = global.fetch;
+    resetProxyCooldown();
+    try {
+      global.fetch = async (url) => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          jsonrpc: '2.0',
+          id: 1,
+          result: String(url).includes('arbitrum') ? '0x6080604052' : '0x',
+        }),
+      });
+      const res = await checkEoaOnBothChains(ACCOUNT);
+      expect(res.ok).toBe(false);
+      expect(res.arbIsEoa).toBe(false);
+      expect(res.baseIsEoa).toBe(true);
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+
+  test('rpc falls back to publicRpc when proxy fetch rejects with network error', async () => {
+    const origFetch = global.fetch;
+    resetProxyCooldown();
+    const urls = [];
+    try {
+      global.fetch = async (url) => {
+        urls.push(String(url));
+        if (String(url).includes('/rpc/base')) throw new TypeError('Failed to fetch');
+        return { ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id: 1, result: '0x2105' }) };
+      };
+      const chainId = await rpc('base', 'eth_chainId');
+      expect(chainId).toBe('0x2105');
+      expect(urls.length).toBe(2);
+      expect(urls[1]).toBe('https://mainnet.base.org');
+    } finally {
+      global.fetch = origFetch;
+      resetProxyCooldown();
+    }
+  });
+
+  test('upsertEntry reset clears stale claimed status and preserves pending entries over claimed', () => {
+    const h0 = '0x' + '11'.repeat(32);
+    let list = upsertEntry([], { txHash: h0, sourceKey: 'arbitrum', status: 'claimed', sequence: '9', amount: '10' });
+    expect(list[0].status).toBe('claimed');
+    list = upsertEntry(list, { txHash: h0, sourceKey: 'arbitrum', status: 'pending', sequence: '10', resumedAt: 12345 }, { reset: true });
+    expect(list[0].status).toBe('pending');
+    expect(list[0].sequence).toBe('10');
+    expect(list[0].amount).toBeUndefined();
+    expect(list[0].resumedAt).toBe(12345);
+
+    for (let i = 1; i <= HISTORY_LIMIT + 5; i++) {
+      const hx = '0x' + i.toString(16).padStart(64, '0');
+      list = upsertEntry(list, { txHash: hx, sourceKey: 'arbitrum', status: 'claimed' });
+    }
+    expect(list.some((e) => e.txHash === h0 && e.status === 'pending')).toBe(true);
+  });
+
+  test('pickVaaFromOperations matches explicit sequence when multiple operations exist', () => {
+    const emitterHex = '0000000000000000000000000b2402144bb366a632d14b83f244d2e0e21bd39c';
+    const body = {
+      operations: [
+        { emitterChain: 23, emitterAddress: { hex: emitterHex }, sequence: '100', vaa: { raw: 'QUFB' } },
+        { emitterChain: 23, emitterAddress: { hex: emitterHex }, sequence: '101', vaa: { raw: 'QkJC' } },
+      ],
+    };
+    expect(pickVaaFromOperations(body, 'arbitrum', '101')).toBe('QkJC');
+    expect(pickVaaFromOperations(body, 'arbitrum', '999')).toBeNull();
+  });
+});

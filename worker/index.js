@@ -25,6 +25,7 @@ const L2_READ_ONLY_METHODS = new Set([
   'eth_chainId',
   'eth_blockNumber',
   'eth_getBalance',
+  'eth_getCode',
   'eth_call',
   'eth_getTransactionByHash',
   'eth_getTransactionReceipt',
@@ -195,10 +196,16 @@ async function handleRpcProxy(request, env, chain) {
     return jsonRpcError(429, -32005, 'Rate limit exceeded', null, origin);
   }
 
-  const rawBody = await request.text();
-  if (rawBody.length > MAX_BODY_BYTES) {
+  const declaredLength = Number(request.headers.get('Content-Length'));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
     return jsonRpcError(413, -32600, 'Payload too large', null, origin);
   }
+
+  const rawBytes = await request.arrayBuffer();
+  if (rawBytes.byteLength > MAX_BODY_BYTES) {
+    return jsonRpcError(413, -32600, 'Payload too large', null, origin);
+  }
+  const rawBody = new TextDecoder().decode(rawBytes);
 
   let parsed;
   try {
@@ -228,11 +235,24 @@ async function handleRpcProxy(request, env, chain) {
       headers: { 'Content-Type': 'application/json' },
       body: rawBody,
     });
+    if (!upstreamRes.ok) {
+      // Never echo non-2xx upstream bodies: gateways/proxies can reflect the keyed URL.
+      if (upstreamRes.status === 429) {
+        return jsonRpcError(429, -32005, 'Rate limit exceeded', null, origin);
+      }
+      return jsonRpcError(
+        502,
+        -32003,
+        'Upstream RPC HTTP error (' + upstreamRes.status + ')',
+        null,
+        origin
+      );
+    }
     const text = await upstreamRes.text();
     return new Response(text, {
-      status: upstreamRes.status,
+      status: 200,
       headers: {
-        'Content-Type': upstreamRes.headers.get('Content-Type') || 'application/json',
+        'Content-Type': 'application/json',
         'Cache-Control': 'no-store',
         ...corsHeaders(origin),
       },
@@ -274,14 +294,23 @@ export default {
       return jsonRpcError(404, -32601, 'Unknown RPC route');
     }
 
-    const assetRes = await env.ASSETS.fetch(request);
+    let assetRes = await env.ASSETS.fetch(request);
     if (
       assetRes.status === 404 &&
       (request.method === 'GET' || request.method === 'HEAD') &&
       !url.pathname.includes('.')
     ) {
-      return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
+      assetRes = await env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
     }
-    return assetRes;
+    const headers = new Headers(assetRes.headers);
+    headers.set('X-Frame-Options', 'DENY');
+    headers.set('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    return new Response(assetRes.body, {
+      status: assetRes.status,
+      statusText: assetRes.statusText,
+      headers,
+    });
   },
 };

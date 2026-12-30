@@ -87,7 +87,7 @@ test('unknown /rpc/* routes are 404 and never reach an upstream', async () => {
 
 test('Arbitrum and Base are read-only: no broadcast, logs, or admin methods', async () => {
   for (const chain of ['arbitrum', 'base']) {
-    for (const method of ['eth_chainId', 'eth_blockNumber', 'eth_getBalance', 'eth_call', 'eth_getTransactionReceipt', 'eth_getTransactionByHash']) {
+    for (const method of ['eth_chainId', 'eth_blockNumber', 'eth_getBalance', 'eth_getCode', 'eth_call', 'eth_getTransactionReceipt', 'eth_getTransactionByHash']) {
       assert.equal((await worker.fetch(rpc(chain, call(method)), env())).status, 200, chain + ' ' + method);
     }
     const before = upstreamCalls.length;
@@ -225,11 +225,45 @@ test('/rpc/health reports all four chains without exposing values', async () => 
   assert.equal((await none.json()).arbitrumConfigured, false);
 });
 
-test('static assets and SPA fallback still work on both hostnames', async () => {
+test('static assets and SPA fallback set anti-framing security headers on both hostnames', async () => {
   for (const host of ['bridge.weatherxm.network', 'bridge-solana.weatherxm.network']) {
     const res = await worker.fetch(new Request('https://' + host + '/some/deep/link'), env());
     assert.equal(res.status, 200, host);
     assert.equal(await res.text(), '<html>app</html>');
+    assert.equal(res.headers.get('X-Frame-Options'), 'DENY');
+    assert.match(res.headers.get('Content-Security-Policy') || '', /frame-ancestors 'none'/);
+    assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(res.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
     assert.equal((await worker.fetch(new Request('https://' + host + '/missing.js'), env())).status, 404);
   }
+});
+
+test('non-2xx upstream HTTP responses are sanitized and never echo keyed URLs', async () => {
+  globalThis.fetch = async (url) =>
+    new Response('<html>Forbidden for ' + url + '</html>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html' },
+    });
+  const res = await worker.fetch(rpc('base', call('eth_chainId')), env());
+  const text = await res.text();
+  assert.equal(res.status, 502);
+  assert.equal(res.headers.get('Content-Type'), 'application/json');
+  assert.equal(text.includes(KEY), false);
+  assert.equal(text.includes('alchemy'), false);
+  assert.equal(JSON.parse(text).error.code, -32003);
+
+  globalThis.fetch = async () => new Response('rate limited', { status: 429 });
+  const limited = await worker.fetch(rpc('arbitrum', call('eth_getCode')), env());
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).error.code, -32005);
+});
+
+test('MAX_BODY_BYTES enforces UTF-8 byte length on multibyte payloads', async () => {
+  // 25,000 3-byte UTF-8 chars = 75,000 bytes (> 65,536) even though JS .length < 65,536
+  const payload = JSON.stringify({ ...call('eth_call'), pad: '€'.repeat(25000) });
+  assert.equal(payload.length < 65536, true);
+  assert.equal(new TextEncoder().encode(payload).byteLength > 65536, true);
+  const res = await worker.fetch(rpc('base', payload), env());
+  assert.equal(res.status, 413);
+  assert.equal(upstreamCalls.length, 0);
 });

@@ -31,10 +31,9 @@ custom_domain = true
 #   ALCHEMY_ARB_RPC_URL
 #   ALCHEMY_BASE_RPC_URL
 #
-# Optional per-IP rate limiting for /rpc/*. The Worker uses it only if the binding exists.
-# Uncomment and pick an unused namespace_id to enable:
-# [[unsafe.bindings]]
-# name = "RPC_RATE_LIMITER"
-# type = "ratelimit"
-# namespace_id = "1001"
-# simple = { limit = 300, period = 60 }
+# Per-IP rate limiting for /rpc/* (protects shared ALCHEMY_API_KEY across all chains).
+[[unsafe.bindings]]
+name = "RPC_RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 300, period = 60 }

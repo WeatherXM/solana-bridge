@@ -105,7 +105,7 @@ export function EthereumBaseCard({ onNavigate }) {
           <div className="wxb-step-body">
             <h3>Arbitrum → Base</h3>
             <p>Wormhole Token Bridge, right here · 1:1 · about 15–20 minutes, then one claim on Base</p>
-            <button type="button" className="wxb-button wxb-button-primary" onClick={() => onNavigate('arbitrum-base')}>
+            <button type="button" className="wxb-button wxb-button-primary" onClick={() => onNavigate('arbitrum-base', { sourceKey: 'arbitrum' })}>
               Continue to Arbitrum → Base
             </button>
           </div>

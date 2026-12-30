@@ -9,6 +9,7 @@ import {
 } from '../wtt/guards';
 import { loadHistory, removeEntry, upsertEntry } from '../wtt/history';
 import {
+  checkEoaOnBothChains,
   errorMessage,
   getAllowance,
   getEthBalance,
@@ -18,7 +19,7 @@ import {
   verifyRouteInvariants,
   waitForReceipt,
 } from '../wtt/rpc';
-import { getProvider, sendGuardedTransaction, switchChain, useWallet } from '../wtt/wallet';
+import { getProvider, readWalletChainId, sendGuardedTransaction, switchChain, useWallet } from '../wtt/wallet';
 import TransferItem from './TransferItem';
 import { ContractBadge, shortAddress } from './ui';
 
@@ -63,7 +64,7 @@ function ChainPanel({ role, chainKey, balances, connected }) {
 
 const EMPTY_BALANCES = { arbitrum: { wxm: null, eth: null }, base: { wxm: null, eth: null } };
 
-export default function WttBridge({ onNavigate }) {
+export default function WttBridge({ onNavigate, directionRequest }) {
   const wallet = useWallet();
   const { account, chainId } = wallet;
   const [sourceKey, setSourceKey] = useState('arbitrum');
@@ -80,7 +81,10 @@ export default function WttBridge({ onNavigate }) {
   const [resumeInput, setResumeInput] = useState('');
   const [resumeError, setResumeError] = useState('');
   const [resumeBusy, setResumeBusy] = useState(false);
+  const [walletCheck, setWalletCheck] = useState({ status: 'idle', reason: '' });
   const invariantsOk = useRef(false);
+  const submitLock = useRef(false);
+  const resumeLock = useRef(false);
 
   // ---- live balances on both chains -------------------------------------
   const refreshBalances = useCallback(async () => {
@@ -104,6 +108,39 @@ export default function WttBridge({ onNavigate }) {
     const id = setInterval(refreshBalances, 30000);
     return () => clearInterval(id);
   }, [account, refreshBalances]);
+
+  // ---- reset direction when navigated from Ethereum -> Base Step 2 ------
+  useEffect(() => {
+    if (!directionRequest || !directionRequest.sourceKey || submitLock.current) return;
+    setSourceKey(directionRequest.sourceKey);
+    setAmountInput('');
+    setError('');
+  }, [directionRequest]);
+
+  // ---- verify connected wallet is an EOA on both chains (v1 Safe guard) --
+  useEffect(() => {
+    if (!account) {
+      setWalletCheck({ status: 'idle', reason: '' });
+      return undefined;
+    }
+    let cancelled = false;
+    setWalletCheck({ status: 'checking', reason: '' });
+    checkEoaOnBothChains(account)
+      .then((res) => {
+        if (cancelled) return;
+        setWalletCheck(res.ok ? { status: 'eoa', reason: '' } : { status: 'blocked', reason: res.reason });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setWalletCheck({
+          status: 'error',
+          reason: 'Could not verify wallet type on Arbitrum and Base. Try again in a moment.',
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [account]);
 
   // ---- live Wormhole message fee for the source chain --------------------
   useEffect(() => {
@@ -152,27 +189,36 @@ export default function WttBridge({ onNavigate }) {
 
   // ---- approve (exact) + transferTokens ----------------------------------
   const onBridge = async () => {
+    if (submitLock.current) return;
     const provider = getProvider();
     if (!provider || !account || !parsed.amount) return;
+    submitLock.current = true;
     const amount = parsed.amount;
     setError('');
     try {
       setBusy('preparing');
+      const eoaCheck = await checkEoaOnBothChains(account);
+      if (!eoaCheck.ok) {
+        setWalletCheck({ status: 'blocked', reason: eoaCheck.reason });
+        throw new Error(eoaCheck.reason);
+      }
+      setWalletCheck({ status: 'eoa', reason: '' });
       if (!invariantsOk.current) {
         await verifyRouteInvariants();
         invariantsOk.current = true;
       }
-      const [messageFee, allowance, wxmBalance, ethBalance] = await Promise.all([
+      const [messageFee, allowance, wxmBalance, ethBalance, liveChainId] = await Promise.all([
         getMessageFee(sourceKey),
         getAllowance(sourceKey, account),
         getWxmBalance(sourceKey, account),
         getEthBalance(sourceKey, account),
+        readWalletChainId(provider),
       ]);
       setFee(messageFee);
       if (amount > wxmBalance) throw new Error('Amount exceeds your ' + source.name + ' WXM balance');
       if (ethBalance <= messageFee) throw new Error('Not enough ETH on ' + source.name + ' for gas');
 
-      if (chainKeyFromChainId(chainId) !== sourceKey) {
+      if (chainKeyFromChainId(liveChainId) !== sourceKey) {
         setBusy('switching');
         await switchChain(provider, sourceKey);
       }
@@ -212,6 +258,7 @@ export default function WttBridge({ onNavigate }) {
     } catch (err) {
       setError(errorMessage(err));
     } finally {
+      submitLock.current = false;
       setBusy(null);
     }
   };
@@ -219,12 +266,14 @@ export default function WttBridge({ onNavigate }) {
   // ---- resume / claim by source tx hash ----------------------------------
   const onResume = async (event) => {
     event.preventDefault();
+    if (resumeLock.current) return;
     const txHash = resumeInput.trim().toLowerCase();
     setResumeError('');
     if (!isTxHash(txHash)) {
       setResumeError('Paste the full source transaction hash (0x followed by 64 hex characters).');
       return;
     }
+    resumeLock.current = true;
     setResumeBusy(true);
     try {
       const receipts = await Promise.all(CHAIN_KEYS.map((key) => getReceipt(key, txHash).catch(() => null)));
@@ -234,11 +283,18 @@ export default function WttBridge({ onNavigate }) {
       }
       const foundKey = CHAIN_KEYS[index];
       const { sequence } = extractSequenceFromReceipt(receipts[index], foundKey);
-      updateEntry({ txHash, sourceKey: foundKey, sequence, status: 'pending' });
+      setHistory((h) =>
+        upsertEntry(
+          h,
+          { txHash, sourceKey: foundKey, sequence, status: 'pending', resumedAt: Date.now() },
+          { reset: true }
+        )
+      );
       setResumeInput('');
     } catch (err) {
       setResumeError(errorMessage(err));
     } finally {
+      resumeLock.current = false;
       setResumeBusy(false);
     }
   };
@@ -254,6 +310,8 @@ export default function WttBridge({ onNavigate }) {
       disabled: wallet.connecting,
       onClick: () => wallet.connect().catch((err) => setError(errorMessage(err))),
     };
+  } else if (walletCheck.status === 'blocked') {
+    action = { label: 'Smart-contract wallets not supported in v1', disabled: true };
   } else if (busy) {
     action = { label: BUSY_LABELS[busy], disabled: true };
   } else if (!parsed.amount) {
@@ -347,6 +405,12 @@ export default function WttBridge({ onNavigate }) {
           <dd>exact amount only, never unlimited</dd>
         </div>
       </dl>
+
+      {walletCheck.status === 'blocked' && (
+        <p className="wxb-callout wxb-callout-danger" role="alert">
+          {walletCheck.reason}
+        </p>
+      )}
 
       {needsDestinationGas && (
         <p className="wxb-callout wxb-callout-warn" role="note">

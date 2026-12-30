@@ -15,8 +15,14 @@ import {
   sameAddress,
 } from './encoding';
 
-const proxyDown = { arbitrum: false, base: false };
+const PROXY_COOLDOWN_MS = 60 * 1000;
+const proxyRetryAt = { arbitrum: 0, base: 0 };
 let requestId = 0;
+
+export function resetProxyCooldown() {
+  proxyRetryAt.arbitrum = 0;
+  proxyRetryAt.base = 0;
+}
 
 function proxyUrl(chainKey) {
   const origin =
@@ -36,11 +42,18 @@ export class RpcError extends Error {
 
 async function post(url, method, params) {
   requestId += 1;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }),
+    });
+  } catch (networkErr) {
+    const err = new Error('RPC network error: ' + (networkErr && networkErr.message ? networkErr.message : 'fetch failed'));
+    err.transport = true;
+    throw err;
+  }
   let json = null;
   try {
     json = await res.json();
@@ -68,12 +81,12 @@ async function post(url, method, params) {
 
 export async function rpc(chainKey, method, params = []) {
   const chain = getChain(chainKey);
-  if (!proxyDown[chainKey]) {
+  if (Date.now() >= proxyRetryAt[chainKey]) {
     try {
       return await post(proxyUrl(chainKey), method, params);
     } catch (err) {
       if (!err || !err.transport) throw err;
-      proxyDown[chainKey] = true;
+      proxyRetryAt[chainKey] = Date.now() + PROXY_COOLDOWN_MS;
     }
   }
   return post(chain.publicRpc, method, params);
@@ -86,6 +99,47 @@ export function ethCall(chainKey, to, data, from) {
 
 export async function getEthBalance(chainKey, account) {
   return BigInt(await rpc(chainKey, 'eth_getBalance', [account, 'latest']));
+}
+
+// EIP-7702 EOA delegation designator: 0xef0100 + 20-byte target address (23 bytes).
+// Delegated EOAs still share the same private key across EVM chains.
+const EIP7702_DELEGATION_RE = /^0xef0100[0-9a-f]{40}$/i;
+
+/** Returns true strictly for ordinary EOAs ('0x') or valid EIP-7702 EOA delegations. */
+export function isEoaCode(code) {
+  if (typeof code !== 'string') return false;
+  const normalized = code.trim().toLowerCase();
+  return normalized === '0x' || EIP7702_DELEGATION_RE.test(normalized);
+}
+
+export async function getCode(chainKey, account) {
+  const code = await rpc(chainKey, 'eth_getCode', [account, 'latest']);
+  if (typeof code !== 'string' || !/^0x([0-9a-fA-F]{2})*$/.test(code)) {
+    throw new Error('Malformed bytecode response on ' + getChain(chainKey).fullName);
+  }
+  return code;
+}
+
+/**
+ * Verifies the connected address is an EOA (not a Safe/multisig/ERC-4337 contract
+ * wallet) on both Arbitrum and Base so bridged WXM cannot be locked at an unowned
+ * destination address. Fails closed on contract code or RPC failure.
+ */
+export async function checkEoaOnBothChains(account) {
+  const [arbCode, baseCode] = await Promise.all([
+    getCode('arbitrum', account),
+    getCode('base', account),
+  ]);
+  const arbIsEoa = isEoaCode(arbCode);
+  const baseIsEoa = isEoaCode(baseCode);
+  if (arbIsEoa && baseIsEoa) return { ok: true, arbIsEoa: true, baseIsEoa: true };
+  return {
+    ok: false,
+    arbIsEoa,
+    baseIsEoa,
+    reason:
+      'Smart-contract wallets (Gnosis Safe, multisigs, ERC-4337 accounts) are not supported on v1 because your wallet address may not exist or share signers on the destination chain. Please bridge from a standard EOA wallet (MetaMask, Rabby, or Ledger).',
+  };
 }
 
 export async function getWxmBalance(chainKey, account) {
