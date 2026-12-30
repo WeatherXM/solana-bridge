@@ -1,70 +1,95 @@
-# Getting Started with Create React App
+# WXM Bridge (All-Chains)
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+One UI for moving WXM between Ethereum, Arbitrum, Base and Solana.
+Served by a single Cloudflare Worker on two hostnames:
 
-## Available Scripts
+| Hostname | Opens on |
+| --- | --- |
+| `bridge.weatherxm.network` | Arbitrum ↔ Base |
+| `bridge-solana.weatherxm.network` | Ethereum ↔ Solana (legacy URL, unchanged behaviour) |
 
-In the project directory, you can run:
+Any tab can be deep-linked with a hash: `#arbitrum-base`, `#ethereum-solana` (or `#solana`),
+`#ethereum-arbitrum`, `#ethereum-base`.
 
-### `npm start`
+## Routes
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+| Tab | Mechanism | Implemented in |
+| --- | --- | --- |
+| Arbitrum ↔ Base | Wormhole Token Bridge (WTT), both directions | `src/wtt/*`, `src/components/WttBridge.js`, `TransferItem.js` |
+| Ethereum ↔ Solana | Wormhole NTT via Wormhole Connect | `src/components/SolanaBridge.js` (the original app, lazy-loaded) |
+| Ethereum ↔ Arbitrum | Hand-off to the Arbitrum Native Bridge, WXM pre-selected | `src/components/HandoffCards.js` |
+| Ethereum ↔ Base | 2-step guide (Ethereum → Arbitrum → Base) | `src/components/HandoffCards.js` |
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## Pinned contracts
 
-### `npm test`
+All addresses live in `src/wtt/constants.js` and are frozen at runtime.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+| | Arbitrum One | Base |
+| --- | --- | --- |
+| EVM chain id / Wormhole chain id | 42161 / 23 | 8453 / 30 |
+| WXM | `0xB6093B61544572Ab42A0E43AF08aBaFD41bf25A6` | `0xf4BDD7042f4Ea505838C2d432C787bEB9F603274` |
+| Wormhole Token Bridge | `0x0b2402144Bb366A632D14B83F244D2e0e21bD39c` | `0x8d2de8d2f73F1F4cAB472AC9A881C9b123C79627` |
+| Wormhole Core | `0xa5f208e072434bC67592E4C49C1B991BA79BCA46` | `0xbebdb6C8ddC678FfA9f8748f85C815C556Dd8ac6` |
 
-### `npm run build`
+Ethereum WXM `0xde654f497A563dd7A121c176a125dD2F11F13a83` · Solana WXM `wxmJYe17a2oGJZJ1wDe6ZyRKUKmrLj2pJsavEdTVhPP`.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Base WXM is the Wormhole-wrapped form of **Arbitrum** WXM (`wrappedAsset(23, bytes32(Arbitrum WXM))`).
+Arbitrum → Base locks on Arbitrum and mints on Base; Base → Arbitrum burns on Base and unlocks on Arbitrum.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+Re-check every constant against live mainnet (read-only, no keys):
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+```sh
+npm run verify:onchain
+```
 
-### `npm run eject`
+## How the Arbitrum ↔ Base flow works
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+1. Wallet connects through the injected EIP-1193 provider (`window.ethereum`): MetaMask, Rabby, Ledger via either.
+2. `approve(tokenBridge, amount)` for the **exact** amount (skipped if the allowance already covers it).
+3. `transferTokens(wxm, amount, recipientChain, bytes32(recipient), 0, nonce)` with `msg.value = wormhole().messageFee()` read live.
+4. The source tx hash is saved to `localStorage` immediately, then Wormholescan is polled for the signed VAA.
+5. `completeTransfer(vaa)` on the destination chain, one click.
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+**Resume / claim by tx hash:** paste any Arbitrum or Base source tx hash. The app finds the receipt on-chain,
+reads the Wormhole sequence from the Core contract's log, fetches the VAA and offers the claim. Nothing
+needed for the claim is trusted from `localStorage`.
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+Safety properties (covered by `src/wtt/wtt.test.js`):
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+- Transactions are only built by `src/wtt/guards.js` from a chain key; `to` is always a pinned contract.
+- `sendGuardedTransaction` re-reads the wallet chain id and account right before signing and refuses on mismatch.
+- A VAA is only submitted if it was emitted by the pinned source Token Bridge, carries Arbitrum-origin WXM,
+  targets the other chain, has no relayer fee, and matches the sequence from the source receipt.
+- Amounts are parsed with BigInt only; more than 8 decimals (the Token Bridge wire precision) is rejected, not rounded.
+- Recipient is always the connected wallet.
 
-## Learn More
+## Worker (`worker/index.js`)
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+Serves the static build and proxies JSON-RPC so the Alchemy key never reaches the browser.
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+| Route | Upstream | Methods |
+| --- | --- | --- |
+| `/rpc/ethereum` | Alchemy Ethereum | read + `eth_sendRawTransaction` (used by Wormhole Connect) |
+| `/rpc/solana` | Alchemy Solana | read + `sendTransaction` (used by Wormhole Connect) |
+| `/rpc/arbitrum`, `/rpc/base` | Alchemy Arbitrum / Base | **read-only** (6 methods; no broadcast, no `eth_getLogs`) |
+| `/rpc/health` | none | reports which upstreams are configured |
 
-### Code Splitting
+Origin allowlist, method allowlist, 64 KB body cap and a 25-item batch cap apply to every route.
+Secrets: `ALCHEMY_API_KEY`, or per-chain `ALCHEMY_{ETH,SOL,ARB,BASE}_RPC_URL`. The Alchemy app must have
+Arbitrum and Base enabled. If the proxy is unavailable for those two chains, the UI falls back to the public
+RPCs for reads. An optional `RPC_RATE_LIMITER` binding enables per-IP rate limiting (see `wrangler.toml`).
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+## Develop
 
-### Analyzing the Bundle Size
+```sh
+npm ci
+npm start              # CRA dev server on :3001 (RPC proxy routes need `wrangler dev`)
+npm test               # Jest unit tests (src/) + node:test Worker tests (worker/)
+npm run verify:onchain # read-only live checks against Arbitrum and Base
+npm run build:app      # rebuild ./build
+npx wrangler dev       # Worker + ./build locally; put RPC URLs in .dev.vars (gitignored)
+npx wrangler deploy --dry-run
+```
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+`./build` is committed and is what gets deployed (`npm run build` is intentionally a no-op), so run
+`npm run build:app` and commit the result whenever `src/` or `public/` changes.

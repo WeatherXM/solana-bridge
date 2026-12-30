@@ -136,7 +136,9 @@ function GitHubRepoLink() {
   );
 }
 
-function App() {
+// Ethereum <-> Solana (Wormhole NTT). This is the original solana-bridge app,
+// moved here unchanged so it can live behind a tab of the All-Chains bridge.
+function SolanaBridge() {
   return (
     <>
       <WormholeConnect config={config} theme={theme} />
@@ -145,4 +147,4 @@ function App() {
   );
 }
 
-export default App;
+export default SolanaBridge;
