@@ -225,17 +225,46 @@ test('/rpc/health reports all four chains without exposing values', async () => 
   assert.equal((await none.json()).arbitrumConfigured, false);
 });
 
-test('static assets and SPA fallback set anti-framing security headers on both hostnames', async () => {
-  for (const host of ['bridge.weatherxm.network', 'bridge-solana.weatherxm.network']) {
-    const res = await worker.fetch(new Request('https://' + host + '/some/deep/link'), env());
-    assert.equal(res.status, 200, host);
-    assert.equal(await res.text(), '<html>app</html>');
-    assert.equal(res.headers.get('X-Frame-Options'), 'DENY');
-    assert.match(res.headers.get('Content-Security-Policy') || '', /frame-ancestors 'none'/);
-    assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
-    assert.equal(res.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
-    assert.equal((await worker.fetch(new Request('https://' + host + '/missing.js'), env())).status, 404);
-  }
+test('static assets and SPA fallback set anti-framing security headers on canonical hostname', async () => {
+  const host = 'bridge.weatherxm.network';
+  const res = await worker.fetch(new Request('https://' + host + '/some/deep/link'), env());
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), '<html>app</html>');
+  assert.equal(res.headers.get('X-Frame-Options'), 'DENY');
+  assert.match(res.headers.get('Content-Security-Policy') || '', /frame-ancestors 'none'/);
+  assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(res.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
+  assert.equal((await worker.fetch(new Request('https://' + host + '/missing.js'), env())).status, 404);
+});
+
+test('legacy bridge-solana.weatherxm.network 301-redirects page requests to canonical #ethereum-solana while keeping /rpc/* working', async () => {
+  const rootRes = await worker.fetch(new Request('https://bridge-solana.weatherxm.network/'), env());
+  assert.equal(rootRes.status, 301);
+  assert.equal(rootRes.headers.get('Location'), 'https://bridge.weatherxm.network/#ethereum-solana');
+  assert.equal(rootRes.headers.get('X-Content-Type-Options'), 'nosniff');
+
+  const headRes = await worker.fetch(new Request('https://bridge-solana.weatherxm.network/', { method: 'HEAD' }), env());
+  assert.equal(headRes.status, 301);
+  assert.equal(headRes.headers.get('Location'), 'https://bridge.weatherxm.network/#ethereum-solana');
+
+  const queryRes = await worker.fetch(new Request('https://bridge-solana.weatherxm.network/old/path?tx=0xabc'), env());
+  assert.equal(queryRes.status, 301);
+  assert.equal(queryRes.headers.get('Location'), 'https://bridge.weatherxm.network/?tx=0xabc#ethereum-solana');
+
+  // /rpc/health and /rpc/* stay alive for any already-open browser tabs
+  const healthRes = await worker.fetch(new Request('https://bridge-solana.weatherxm.network/rpc/health'), env());
+  assert.equal(healthRes.status, 200);
+  assert.equal((await healthRes.json()).solanaConfigured, true);
+
+  const rpcRes = await worker.fetch(
+    new Request('https://bridge-solana.weatherxm.network/rpc/solana', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://bridge-solana.weatherxm.network' },
+      body: JSON.stringify(call('getHealth')),
+    }),
+    env()
+  );
+  assert.equal(rpcRes.status, 200);
 });
 
 test('non-2xx upstream HTTP responses are sanitized and never echo keyed URLs', async () => {

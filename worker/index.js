@@ -94,6 +94,9 @@ const ALLOWED_HOST_SUFFIXES = [
   '.solana-bridge-test.weatherxm.workers.dev',
 ];
 
+const LEGACY_SOLANA_HOST = 'bridge-solana.weatherxm.network';
+const CANONICAL_SOLANA_URL = 'https://bridge.weatherxm.network/#ethereum-solana';
+
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_BATCH_SIZE = 25;
 
@@ -292,6 +295,20 @@ export default {
         return handleRpcProxy(request, env, chain);
       }
       return jsonRpcError(404, -32601, 'Unknown RPC route');
+    }
+
+    if (url.hostname.toLowerCase() === LEGACY_SOLANA_HOST) {
+      const target = new URL(CANONICAL_SOLANA_URL);
+      if (url.search) target.search = url.search;
+      return new Response(null, {
+        status: 301,
+        headers: {
+          Location: target.toString(),
+          'Cache-Control': 'public, max-age=3600',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
+        },
+      });
     }
 
     let assetRes = await env.ASSETS.fetch(request);
