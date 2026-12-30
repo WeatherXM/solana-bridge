@@ -8,6 +8,12 @@ import { ChainIcon, WeatherXMLogo } from './components/ui';
 const SolanaBridge = lazy(() => import('./components/SolanaBridge'));
 
 const REPO_URL = 'https://github.com/WeatherXM/solana-bridge';
+const COMMIT_SHA = (process.env.REACT_APP_COMMIT_SHA || '').trim();
+const SHORT_SHA = /^[0-9a-f]{7,40}$/i.test(COMMIT_SHA) ? COMMIT_SHA.slice(0, 7) : '';
+const RUN_ID = /^\d+$/.test((process.env.REACT_APP_RUN_ID || '').trim()) ? process.env.REACT_APP_RUN_ID.trim() : '';
+const VERIFY_URL = RUN_ID
+  ? REPO_URL + '/actions/runs/' + RUN_ID
+  : REPO_URL + '/attestations';
 
 class SolanaErrorBoundary extends Component {
   constructor(props) {
@@ -149,6 +155,14 @@ function App() {
         <footer className="wxb-footer">
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
             Open source on GitHub
+          </a>
+          {SHORT_SHA && (
+            <a href={REPO_URL + '/commit/' + COMMIT_SHA} target="_blank" rel="noopener noreferrer">
+              Build {SHORT_SHA}
+            </a>
+          )}
+          <a href={VERIFY_URL} target="_blank" rel="noopener noreferrer">
+            Verify build
           </a>
           <span>Arbitrum ↔ Base runs on the Wormhole Token Bridge</span>
         </footer>

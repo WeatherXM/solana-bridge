@@ -1,0 +1,144 @@
+name: Build, Attest & Deploy WXM Bridge
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: wxm-bridge-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify-and-build:
+    name: Test, Build & Sigstore Attest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies (clean lockfile)
+        run: npm ci
+
+      - name: Run unit & Worker tests
+        run: CI=true npm test
+
+      - name: Clean rebuild from src/ (no sourcemaps)
+        env:
+          GENERATE_SOURCEMAP: 'false'
+          REACT_APP_COMMIT_SHA: ${{ github.sha }}
+          REACT_APP_RUN_ID: ${{ github.run_id }}
+        run: |
+          rm -rf build
+          npm run build:app
+          test "$(find build -name '*.map' | wc -l)" -eq 0
+          cmp -s public/_headers build/_headers
+          test -f build/build-integrity.json
+
+      - name: Publish build checksums to step summary
+        run: |
+          {
+            echo '## Verifiable Build Checksums'
+            echo ''
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+            echo "- **Workflow Run:** https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo ''
+            echo '```'
+            sha256sum build/index.html build/static/js/main.*.js build/static/css/main.*.css build/_headers build/build-integrity.json worker/index.js
+            echo '```'
+            echo ''
+            echo 'Verify against the live site:'
+            echo '```sh'
+            echo 'npm run verify:live'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest build provenance (Sigstore / SLSA)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            build/index.html
+            build/static/js/main.*.js
+            build/static/css/main.*.css
+            build/asset-manifest.json
+            build/_headers
+            build/build-integrity.json
+            worker/index.js
+
+      - name: Upload attested build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: attested-build-${{ github.sha }}
+          path: build/
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy-production:
+    name: Deploy Attested Build to Cloudflare
+    needs: verify-and-build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source (for wrangler.toml & worker/)
+        uses: actions/checkout@v4
+
+      - name: Check Cloudflare deploy credentials
+        id: cf-check
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF_TOKEN" ]; then
+            echo 'configured=false' >> "$GITHUB_OUTPUT"
+            echo 'CLOUDFLARE_API_TOKEN secret is not configured; skipping production deploy.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js 20
+        if: steps.cf-check.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Wrangler
+        if: steps.cf-check.outputs.configured == 'true'
+        run: npm ci
+
+      - name: Download attested build artifact
+        if: steps.cf-check.outputs.configured == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: attested-build-${{ github.sha }}
+          path: build/
+
+      - name: Deploy Worker & attested assets to Cloudflare
+        if: steps.cf-check.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || '30df45339dfee7d3af7fbdcef51c0758' }}
+        run: npx wrangler deploy
+
+      - name: Verify live site matches attested build
+        if: steps.cf-check.outputs.configured == 'true'
+        env:
+          REQUIRE_ATTESTATION: '1'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sleep 5
+          node scripts/verify-live.mjs https://bridge.weatherxm.network

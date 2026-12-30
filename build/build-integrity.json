@@ -1,0 +1,18 @@
+{
+  "schema": "wxm-bridge-integrity-v1",
+  "repo": "WeatherXM/solana-bridge",
+  "commit": "700c7c376fe2b817236a735868fe9dba59e7bbae",
+  "runId": null,
+  "commitUrl": "https://github.com/WeatherXM/solana-bridge/commit/700c7c376fe2b817236a735868fe9dba59e7bbae",
+  "runUrl": null,
+  "attestationsUrl": "https://github.com/WeatherXM/solana-bridge/attestations",
+  "builtAt": "2026-12-30T17:14:05.273Z",
+  "files": {
+    "/index.html": "e44d31e3b782b37830be37ba06e97ead7df6cc42a5a4a3882fcc179699553c3d",
+    "/static/js/main.e1b5f3d4.js": "789686d4891f590264f176b7851ebf7e536442fc501364b8c2e387ecbb342ce1",
+    "/static/css/main.c45e0eca.css": "10eb0c0d9f408e36786dc83b60170471e7c52288f608513081b15868886a602f",
+    "/asset-manifest.json": "64b8db60ad268da054dccda758f70bb38867d63550eacbfa588a2a2ea65c5536",
+    "/_headers": "d71642146bda60c36ffa8a61eb46e045045958f996cc46d4a09dfc6d6ebb90c8"
+  },
+  "workerSha256": "15c14aec04890a893f219f1ea617df80ee9ff3fe853ef4221a343e74e704e451"
+}
