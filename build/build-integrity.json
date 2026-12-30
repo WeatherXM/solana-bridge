@@ -1,18 +1,18 @@
 {
   "schema": "wxm-bridge-integrity-v1",
   "repo": "WeatherXM/wxm-bridge",
-  "commit": "956f0e3038ee69ca463aeee6624b9649aff4cf0e",
+  "commit": null,
   "runId": null,
-  "commitUrl": "https://github.com/WeatherXM/wxm-bridge/commit/956f0e3038ee69ca463aeee6624b9649aff4cf0e",
+  "commitUrl": null,
   "runUrl": null,
   "attestationsUrl": "https://github.com/WeatherXM/wxm-bridge/attestations",
-  "builtAt": "2026-12-30T17:31:44.057Z",
+  "builtAt": "2026-12-30T18:21:25.292Z",
   "files": {
-    "/index.html": "3b5e88e4a1374d94287676b8e43ab4e03da775bfaca79471ec435518d23344b2",
-    "/static/js/main.c96fcb4f.js": "89c47978b9298fd2b8c03176817a306a5f0ef5e740a731c00edea7f00bdc473d",
-    "/static/css/main.c45e0eca.css": "10eb0c0d9f408e36786dc83b60170471e7c52288f608513081b15868886a602f",
-    "/asset-manifest.json": "69839f674951f369832991151f8787b8a3bad5dd825033d06833ba15e72d2e22",
+    "/index.html": "89dd32d362382411179a5b9dee8641b0e45ddab76a4733967f24b1a15263a6a7",
+    "/static/js/main.5ed15c56.js": "7bb8226804919999430a40f7383a666a45c39cc4b52218b99ddb27c113788d71",
+    "/static/css/main.de0a6864.css": "ddb49af4fb7913dd3ffb54edc3f1319c705dc785807c99c16dfe5b08032399a0",
+    "/asset-manifest.json": "b56e9d31476a3484471c62c2c22c6b098a0f0ac65bda8c97e6a81b2f80701537",
     "/_headers": "d71642146bda60c36ffa8a61eb46e045045958f996cc46d4a09dfc6d6ebb90c8"
   },
-  "workerSha256": "15c14aec04890a893f219f1ea617df80ee9ff3fe853ef4221a343e74e704e451"
+  "workerSha256": "8541c73a8667ef011184d37f45495d01a293fc2f44c2b5c15899f2ac3f64f369"
 }
