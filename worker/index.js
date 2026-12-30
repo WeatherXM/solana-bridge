@@ -1,3 +1,4 @@
+// Read + broadcast set used by Wormhole Connect on Ethereum mainnet (unchanged).
 const ETH_ALLOWED_METHODS = new Set([
   'eth_chainId',
   'net_version',
@@ -15,6 +16,19 @@ const ETH_ALLOWED_METHODS = new Set([
   'eth_getTransactionReceipt',
   'eth_getLogs',
   'eth_sendRawTransaction',
+]);
+
+// Arbitrum / Base are only ever *read* through this proxy. The Arbitrum <-> Base
+// UI signs and broadcasts through the user's own wallet (EIP-1193), so there is
+// deliberately no eth_sendRawTransaction, eth_getLogs or other heavy method here.
+const L2_READ_ONLY_METHODS = new Set([
+  'eth_chainId',
+  'eth_blockNumber',
+  'eth_getBalance',
+  'eth_getCode',
+  'eth_call',
+  'eth_getTransactionByHash',
+  'eth_getTransactionReceipt',
 ]);
 
 const SOL_ALLOWED_METHODS = new Set([
@@ -42,10 +56,48 @@ const SOL_ALLOWED_METHODS = new Set([
   'getVersion',
 ]);
 
+// Single source of truth for every proxied chain. The route is /rpc/<key>.
+// `urlVar` is an optional full-URL override secret; otherwise the upstream is
+// built from the shared ALCHEMY_API_KEY secret. Nothing here is user-controlled.
+export const CHAINS = {
+  ethereum: {
+    urlVar: 'ALCHEMY_ETH_RPC_URL',
+    alchemyHost: 'eth-mainnet.g.alchemy.com',
+    methods: ETH_ALLOWED_METHODS,
+  },
+  arbitrum: {
+    urlVar: 'ALCHEMY_ARB_RPC_URL',
+    alchemyHost: 'arb-mainnet.g.alchemy.com',
+    methods: L2_READ_ONLY_METHODS,
+  },
+  base: {
+    urlVar: 'ALCHEMY_BASE_RPC_URL',
+    alchemyHost: 'base-mainnet.g.alchemy.com',
+    methods: L2_READ_ONLY_METHODS,
+  },
+  solana: {
+    urlVar: 'ALCHEMY_SOL_RPC_URL',
+    alchemyHost: 'solana-mainnet.g.alchemy.com',
+    methods: SOL_ALLOWED_METHODS,
+  },
+};
+
+const ALLOWED_HOSTS = new Set([
+  'bridge.weatherxm.network',
+  'bridge-solana.weatherxm.network',
+  'solana-bridge.weatherxm.workers.dev',
+  'solana-bridge-test.weatherxm.workers.dev',
+]);
+
+const ALLOWED_HOST_SUFFIXES = [
+  '.solana-bridge.weatherxm.workers.dev',
+  '.solana-bridge-test.weatherxm.workers.dev',
+];
+
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_BATCH_SIZE = 25;
 
-function isAllowedOrigin(originOrUrl, requestUrl) {
+export function isAllowedOrigin(originOrUrl, requestUrl) {
   if (!originOrUrl) return false;
   try {
     const parsed = new URL(originOrUrl);
@@ -53,11 +105,8 @@ function isAllowedOrigin(originOrUrl, requestUrl) {
     if (parsed.origin === reqUrl.origin) return true;
     const host = parsed.hostname.toLowerCase();
     if (parsed.protocol === 'https:') {
-      if (host === 'bridge-solana.weatherxm.network') return true;
-      if (host === 'solana-bridge.weatherxm.workers.dev') return true;
-      if (host === 'solana-bridge-test.weatherxm.workers.dev') return true;
-      if (host.endsWith('.solana-bridge.weatherxm.workers.dev')) return true;
-      if (host.endsWith('.solana-bridge-test.weatherxm.workers.dev')) return true;
+      if (ALLOWED_HOSTS.has(host)) return true;
+      if (ALLOWED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) return true;
     }
     if (parsed.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1')) {
       return true;
@@ -95,18 +144,27 @@ function jsonRpcError(status, code, message, id = null, origin = '') {
   );
 }
 
-function resolveUpstreamUrl(chain, env) {
-  if (chain === 'ethereum') {
-    if (env.ALCHEMY_ETH_RPC_URL) return env.ALCHEMY_ETH_RPC_URL;
-    if (env.ALCHEMY_API_KEY) return 'https://eth-mainnet.g.alchemy.com/v2/' + env.ALCHEMY_API_KEY;
-    return null;
-  }
-  if (chain === 'solana') {
-    if (env.ALCHEMY_SOL_RPC_URL) return env.ALCHEMY_SOL_RPC_URL;
-    if (env.ALCHEMY_API_KEY) return 'https://solana-mainnet.g.alchemy.com/v2/' + env.ALCHEMY_API_KEY;
-    return null;
-  }
+export function resolveUpstreamUrl(chain, env) {
+  const cfg = Object.prototype.hasOwnProperty.call(CHAINS, chain) ? CHAINS[chain] : null;
+  if (!cfg) return null;
+  if (env[cfg.urlVar]) return env[cfg.urlVar];
+  if (env.ALCHEMY_API_KEY) return 'https://' + cfg.alchemyHost + '/v2/' + env.ALCHEMY_API_KEY;
   return null;
+}
+
+// Optional per-client rate limit. Only active when a Workers Rate Limiting
+// binding named RPC_RATE_LIMITER is configured (see wrangler.toml); otherwise a
+// no-op so existing deployments behave exactly as before.
+async function isRateLimited(request, env, chain) {
+  const limiter = env.RPC_RATE_LIMITER;
+  if (!limiter || typeof limiter.limit !== 'function') return false;
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  try {
+    const { success } = await limiter.limit({ key: chain + ':' + ip });
+    return !success;
+  } catch {
+    return false;
+  }
 }
 
 async function handleRpcProxy(request, env, chain) {
@@ -134,10 +192,20 @@ async function handleRpcProxy(request, env, chain) {
     return jsonRpcError(503, -32002, 'RPC upstream not configured for ' + chain, null, origin);
   }
 
-  const rawBody = await request.text();
-  if (rawBody.length > MAX_BODY_BYTES) {
+  if (await isRateLimited(request, env, chain)) {
+    return jsonRpcError(429, -32005, 'Rate limit exceeded', null, origin);
+  }
+
+  const declaredLength = Number(request.headers.get('Content-Length'));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
     return jsonRpcError(413, -32600, 'Payload too large', null, origin);
   }
+
+  const rawBytes = await request.arrayBuffer();
+  if (rawBytes.byteLength > MAX_BODY_BYTES) {
+    return jsonRpcError(413, -32600, 'Payload too large', null, origin);
+  }
+  const rawBody = new TextDecoder().decode(rawBytes);
 
   let parsed;
   try {
@@ -146,7 +214,7 @@ async function handleRpcProxy(request, env, chain) {
     return jsonRpcError(400, -32700, 'Invalid JSON', null, origin);
   }
 
-  const allowlist = chain === 'ethereum' ? ETH_ALLOWED_METHODS : SOL_ALLOWED_METHODS;
+  const allowlist = CHAINS[chain].methods;
   const items = Array.isArray(parsed) ? parsed : [parsed];
   if (items.length === 0 || items.length > MAX_BATCH_SIZE) {
     return jsonRpcError(400, -32600, 'Invalid JSON-RPC batch size', null, origin);
@@ -167,16 +235,30 @@ async function handleRpcProxy(request, env, chain) {
       headers: { 'Content-Type': 'application/json' },
       body: rawBody,
     });
+    if (!upstreamRes.ok) {
+      // Never echo non-2xx upstream bodies: gateways/proxies can reflect the keyed URL.
+      if (upstreamRes.status === 429) {
+        return jsonRpcError(429, -32005, 'Rate limit exceeded', null, origin);
+      }
+      return jsonRpcError(
+        502,
+        -32003,
+        'Upstream RPC HTTP error (' + upstreamRes.status + ')',
+        null,
+        origin
+      );
+    }
     const text = await upstreamRes.text();
     return new Response(text, {
-      status: upstreamRes.status,
+      status: 200,
       headers: {
-        'Content-Type': upstreamRes.headers.get('Content-Type') || 'application/json',
+        'Content-Type': 'application/json',
         'Cache-Control': 'no-store',
         ...corsHeaders(origin),
       },
     });
   } catch {
+    // Never echo the upstream error: it can contain the keyed upstream URL.
     return jsonRpcError(502, -32003, 'Upstream RPC request failed', null, origin);
   }
 }
@@ -191,6 +273,8 @@ export default {
           ok: true,
           ethereumConfigured: Boolean(resolveUpstreamUrl('ethereum', env)),
           solanaConfigured: Boolean(resolveUpstreamUrl('solana', env)),
+          arbitrumConfigured: Boolean(resolveUpstreamUrl('arbitrum', env)),
+          baseConfigured: Boolean(resolveUpstreamUrl('base', env)),
         }),
         {
           status: 200,
@@ -202,22 +286,31 @@ export default {
       );
     }
 
-    if (url.pathname === '/rpc/ethereum') {
-      return handleRpcProxy(request, env, 'ethereum');
+    if (url.pathname.startsWith('/rpc/')) {
+      const chain = url.pathname.slice('/rpc/'.length);
+      if (Object.prototype.hasOwnProperty.call(CHAINS, chain)) {
+        return handleRpcProxy(request, env, chain);
+      }
+      return jsonRpcError(404, -32601, 'Unknown RPC route');
     }
 
-    if (url.pathname === '/rpc/solana') {
-      return handleRpcProxy(request, env, 'solana');
-    }
-
-    const assetRes = await env.ASSETS.fetch(request);
+    let assetRes = await env.ASSETS.fetch(request);
     if (
       assetRes.status === 404 &&
       (request.method === 'GET' || request.method === 'HEAD') &&
       !url.pathname.includes('.')
     ) {
-      return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
+      assetRes = await env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
     }
-    return assetRes;
+    const headers = new Headers(assetRes.headers);
+    headers.set('X-Frame-Options', 'DENY');
+    headers.set('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    return new Response(assetRes.body, {
+      status: assetRes.status,
+      statusText: assetRes.statusText,
+      headers,
+    });
   },
 };

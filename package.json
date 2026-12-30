@@ -15,7 +15,10 @@
   "scripts": {
     "start": "PORT=3001 react-scripts start",
     "build": "echo 'Using pre-built assets'",
-    "test": "react-scripts test",
+    "build:app": "react-scripts build && node scripts/generate-integrity.mjs",
+    "test": "react-scripts test --watchAll=false && node --test worker/",
+    "verify:onchain": "node scripts/verify-onchain.mjs",
+    "verify:live": "node scripts/verify-live.mjs",
     "eject": "react-scripts eject",
     "deploy": "wrangler deploy"
   },
