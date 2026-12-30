@@ -2,6 +2,7 @@ import React, { Component, Suspense, lazy, useCallback, useEffect, useState } fr
 import { ROUTES, SOLANA_ROUTE, resolveInitialRoute } from './routes';
 import WttBridge from './components/WttBridge';
 import { ArbitrumNativeCard, EthereumBaseCard } from './components/HandoffCards';
+import { ChainIcon, WeatherXMLogo } from './components/ui';
 
 // Wormhole Connect is large; only download it when the Solana tab is opened.
 const SolanaBridge = lazy(() => import('./components/SolanaBridge'));
@@ -22,7 +23,7 @@ class SolanaErrorBoundary extends Component {
         <div className="wxb-card">
           <div className="wxb-card-head">
             <h2>Ethereum ↔ Solana</h2>
-            <p>Could not load the Solana bridge bundle (a new version may have been deployed).</p>
+            <p>This bridge did not load. We may have just released an update. Reload the page to try again.</p>
           </div>
           <button
             type="button"
@@ -75,10 +76,10 @@ function App() {
     <div className="wxb-app">
       <header className="wxb-header">
         <div className="wxb-brand">
-          <img src="/logo192.png" alt="" width="36" height="36" />
+          <WeatherXMLogo />
           <div>
             <h1>WXM Bridge</h1>
-            <p>Move WXM between Ethereum, Arbitrum, Base and Solana</p>
+            <p>Move your WXM between chains. Always 1:1.</p>
           </div>
         </div>
         <nav className="wxb-tabs" role="tablist" aria-label="Bridge route">
@@ -93,6 +94,11 @@ function App() {
               className={'wxb-tab' + (route === r.id ? ' is-active' : '')}
               onClick={() => go(r.id)}
             >
+              <span className="wxb-tab-icons">
+                {r.chains.map((chain) => (
+                  <ChainIcon key={chain} chain={chain} size={22} />
+                ))}
+              </span>
               <span className="wxb-tab-label">{r.label}</span>
               <span className="wxb-tab-tech">{r.tech}</span>
             </button>
@@ -142,9 +148,9 @@ function App() {
       {route !== SOLANA_ROUTE && (
         <footer className="wxb-footer">
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
-            Open source on GitHub: WeatherXM/solana-bridge
+            Open source on GitHub
           </a>
-          <span>Arbitrum ↔ Base is powered by the Wormhole Token Bridge</span>
+          <span>Arbitrum ↔ Base runs on the Wormhole Token Bridge</span>
         </footer>
       )}
     </div>

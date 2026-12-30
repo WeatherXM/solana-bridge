@@ -1,10 +1,10 @@
 // Tab / route selection for the All-Chains WXM Bridge.
 
 export const ROUTES = Object.freeze([
-  { id: 'arbitrum-base', label: 'Arbitrum ↔ Base', tech: 'Wormhole Token Bridge' },
-  { id: 'ethereum-solana', label: 'Ethereum ↔ Solana', tech: 'Wormhole NTT' },
-  { id: 'ethereum-arbitrum', label: 'Ethereum ↔ Arbitrum', tech: 'Arbitrum Native Bridge' },
-  { id: 'ethereum-base', label: 'Ethereum ↔ Base', tech: '2-step path' },
+  { id: 'arbitrum-base', label: 'Arbitrum ↔ Base', tech: 'About 15–20 min', chains: ['arbitrum', 'base'] },
+  { id: 'ethereum-solana', label: 'Ethereum ↔ Solana', tech: 'With Wormhole', chains: ['ethereum', 'solana'] },
+  { id: 'ethereum-arbitrum', label: 'Ethereum ↔ Arbitrum', tech: 'Official Arbitrum bridge', chains: ['ethereum', 'arbitrum'] },
+  { id: 'ethereum-base', label: 'Ethereum ↔ Base', tech: '2 steps, via Arbitrum', chains: ['ethereum', 'base'] },
 ]);
 
 export const DEFAULT_ROUTE = 'arbitrum-base';

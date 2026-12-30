@@ -21,7 +21,7 @@ import {
 } from '../wtt/rpc';
 import { getProvider, readWalletChainId, sendGuardedTransaction, switchChain, useWallet } from '../wtt/wallet';
 import TransferItem from './TransferItem';
-import { ContractBadge, shortAddress } from './ui';
+import { ChainIcon, ContractBadge, shortAddress } from './ui';
 
 const BUSY_LABELS = {
   preparing: 'Checking contracts…',
@@ -42,22 +42,29 @@ function ChainPanel({ role, chainKey, balances, connected }) {
   const chain = getChain(chainKey);
   const b = balances[chainKey];
   const show = (value, decimals, digits) =>
-    !connected ? '—' : value === null || value === undefined ? '…' : formatAmount(value, decimals, digits);
+    value === null || value === undefined ? '…' : formatAmount(value, decimals, digits);
   return (
-    <div className="wxb-chain">
-      <div className="wxb-chain-role">{role}</div>
-      <div className="wxb-chain-name">{chain.fullName}</div>
+    <div className={'wxb-chain wxb-chain-' + chainKey}>
+      <div className="wxb-chain-title">
+        <ChainIcon chain={chainKey} size={36} />
+        <div>
+          <div className="wxb-chain-role">{role}</div>
+          <div className="wxb-chain-name">{chain.name}</div>
+        </div>
+      </div>
+      {connected && (
+        <dl className="wxb-balances">
+          <div>
+            <dt>Balance</dt>
+            <dd>{show(b.wxm, WXM_DECIMALS, 4)} WXM</dd>
+          </div>
+          <div>
+            <dt>For gas</dt>
+            <dd>{show(b.eth, 18, 5)} ETH</dd>
+          </div>
+        </dl>
+      )}
       <ContractBadge label={chain.name + ' WXM'} address={chain.wxm} explorer={chain.explorer} />
-      <dl className="wxb-balances">
-        <div>
-          <dt>WXM</dt>
-          <dd>{show(b.wxm, WXM_DECIMALS, 4)}</dd>
-        </div>
-        <div>
-          <dt>ETH (gas)</dt>
-          <dd>{show(b.eth, 18, 5)}</dd>
-        </div>
-      </dl>
     </div>
   );
 }
@@ -303,7 +310,7 @@ export default function WttBridge({ onNavigate, directionRequest }) {
   const walletChainKey = chainKeyFromChainId(chainId);
   let action;
   if (!wallet.hasProvider) {
-    action = { label: 'No EVM wallet detected', disabled: true };
+    action = { label: 'No wallet found in this browser', disabled: true };
   } else if (!account) {
     action = {
       label: wallet.connecting ? 'Connecting…' : 'Connect wallet',
@@ -329,174 +336,222 @@ export default function WttBridge({ onNavigate, directionRequest }) {
   const destinationEth = balances[destinationKey].eth;
   const needsDestinationGas = account && destinationEth !== null && destinationEth === BigInt(0);
   const pending = history.filter((e) => e.status !== 'claimed').length;
+  const transfersRef = useRef(null);
+  const showTransfers = () => {
+    if (transfersRef.current) transfersRef.current.scrollIntoView({ block: 'start' });
+  };
 
   return (
-    <div className="wxb-card">
-      <div className="wxb-card-head">
-        <h2>Arbitrum ↔ Base</h2>
-        <p>
-          Wormhole Token Bridge · 1:1 · {sourceKey === 'arbitrum'
-            ? 'locks WXM on Arbitrum and mints WXM on Base'
-            : 'burns WXM on Base and unlocks WXM on Arbitrum'}
-        </p>
-        {account && (
-          <div className="wxb-wallet" title={account}>
-            <span className="wxb-dot" /> {shortAddress(account)}
-            {walletChainKey ? ' · ' + CHAINS[walletChainKey].name : chainId ? ' · other network' : ''}
-          </div>
-        )}
-      </div>
-
-      <div className="wxb-direction">
-        <ChainPanel role="From" chainKey={sourceKey} balances={balances} connected={Boolean(account)} />
-        <button
-          type="button"
-          className="wxb-flip"
-          onClick={onFlip}
-          disabled={Boolean(busy)}
-          aria-label={'Switch direction to ' + destination.name + ' to ' + source.name}
-          title="Switch direction"
-        >
-          ⇄
+    <div className="wxb-stack">
+      {pending > 0 && (
+        <button type="button" className="wxb-pending" onClick={showTransfers}>
+          <span className="wxb-dot wxb-dot-live" />
+          <span>
+            {pending === 1 ? '1 transfer' : pending + ' transfers'} in progress
+          </span>
+          <span className="wxb-pending-go">View ↓</span>
         </button>
-        <ChainPanel role="To" chainKey={destinationKey} balances={balances} connected={Boolean(account)} />
-      </div>
+      )}
 
-      <label className="wxb-field" htmlFor="wxb-amount">
-        <span>Amount</span>
-        <div className="wxb-input">
-          <input
-            id="wxb-amount"
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0.0"
-            value={amountInput}
+      <div className="wxb-card">
+        <div className="wxb-card-head wxb-card-head-row">
+          <div>
+            <h2>
+              {source.name} to {destination.name}
+            </h2>
+            <p>Send WXM on {source.name}, get the same amount on {destination.name}.</p>
+          </div>
+          {account && (
+            <div className="wxb-wallet" title={account}>
+              <span className="wxb-dot" /> {shortAddress(account)}
+              {walletChainKey ? ' · ' + CHAINS[walletChainKey].name : chainId ? ' · other network' : ''}
+            </div>
+          )}
+        </div>
+
+        <div className="wxb-direction">
+          <ChainPanel role="From" chainKey={sourceKey} balances={balances} connected={Boolean(account)} />
+          <button
+            type="button"
+            className="wxb-flip"
+            onClick={onFlip}
             disabled={Boolean(busy)}
-            onChange={(e) => setAmountInput(e.target.value.replace(',', '.'))}
-            aria-invalid={Boolean(parsed.problem)}
-          />
-          <span className="wxb-input-unit">WXM</span>
-          <button type="button" className="wxb-max" onClick={onMax} disabled={Boolean(busy) || sourceWxm === null}>
-            Max
+            aria-label={'Switch direction to ' + destination.name + ' to ' + source.name}
+            title="Switch direction"
+          >
+            ⇄
           </button>
+          <ChainPanel role="To" chainKey={destinationKey} balances={balances} connected={Boolean(account)} />
         </div>
-      </label>
 
-      <dl className="wxb-facts">
-        <div>
-          <dt>You receive on {destination.name}</dt>
-          <dd>{parsed.amount ? formatAmount(parsed.amount, WXM_DECIMALS, WTT_DECIMALS) + ' WXM' : '—'}</dd>
+        <div className="wxb-amount">
+          <label htmlFor="wxb-amount">You send</label>
+          <div className="wxb-input">
+            <input
+              id="wxb-amount"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0"
+              value={amountInput}
+              disabled={Boolean(busy)}
+              onChange={(e) => setAmountInput(e.target.value.replace(',', '.'))}
+              aria-invalid={Boolean(parsed.problem)}
+            />
+            {sourceWxm !== null && (
+              <button type="button" className="wxb-max" onClick={onMax} disabled={Boolean(busy)}>
+                Max
+              </button>
+            )}
+            <span className="wxb-input-unit">WXM</span>
+          </div>
+          <div className="wxb-receive">
+            <span>You get on {destination.name}</span>
+            <strong>
+              {parsed.amount ? formatAmount(parsed.amount, WXM_DECIMALS, WTT_DECIMALS) : '0'} WXM
+              <span className="wxb-rate">1:1</span>
+            </strong>
+          </div>
         </div>
-        <div>
-          <dt>Recipient</dt>
-          <dd>{account ? 'Your wallet (' + shortAddress(account) + ')' : 'Your connected wallet'}</dd>
-        </div>
-        <div>
-          <dt>Wormhole message fee</dt>
-          <dd>{fee === null ? '…' : formatAmount(fee, 18, 8) + ' ETH'}</dd>
-        </div>
-        <div>
-          <dt>Time</dt>
-          <dd>about 15–20 minutes, then one claim on {destination.name}</dd>
-        </div>
-        <div>
-          <dt>Token approval</dt>
-          <dd>exact amount only, never unlimited</dd>
-        </div>
-      </dl>
 
-      {walletCheck.status === 'blocked' && (
-        <p className="wxb-callout wxb-callout-danger" role="alert">
-          {walletCheck.reason}
-        </p>
-      )}
+        <ol className="wxb-howto" aria-label="How it works">
+          <li>
+            <span className="wxb-step-num">1</span>
+            <div>
+              <strong>Send on {source.name}</strong>
+              <span>Confirm in your wallet. We only ask for the exact amount.</span>
+            </div>
+          </li>
+          <li>
+            <span className="wxb-step-num">2</span>
+            <div>
+              <strong>Claim on {destination.name}</strong>
+              <span>Come back in about 15–20 minutes and claim your WXM.</span>
+            </div>
+          </li>
+        </ol>
 
-      {needsDestinationGas && (
-        <p className="wxb-callout wxb-callout-warn" role="note">
-          You have no ETH on {destination.name}. You will need a little there to claim your WXM when the
-          transfer arrives.
-        </p>
-      )}
-
-      <button
-        type="button"
-        className="wxb-button wxb-button-primary wxb-button-block"
-        onClick={action.onClick}
-        disabled={action.disabled}
-      >
-        {action.label}
-      </button>
-
-      {!wallet.hasProvider && (
-        <p className="wxb-note">
-          Open this page in a browser with MetaMask or Rabby installed (Ledger works through either), or in
-          your wallet app’s built-in browser.
-        </p>
-      )}
-      {error && (
-        <p className="wxb-error" role="alert">
-          {error}
-        </p>
-      )}
-
-      <section className="wxb-section" aria-labelledby="wxb-transfers-title">
-        <h3 id="wxb-transfers-title">
-          Your transfers {pending > 0 && <span className="wxb-count">{pending} in progress</span>}
-        </h3>
-        {history.length === 0 ? (
-          <p className="wxb-note">Transfers you start or resume in this browser appear here until claimed.</p>
-        ) : (
-          <ul className="wxb-transfers">
-            {history.map((entry) => (
-              <TransferItem
-                key={entry.txHash}
-                entry={entry}
-                account={account}
-                onUpdate={updateEntry}
-                onRemove={dropEntry}
-                onClaimed={refreshBalances}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <details className="wxb-section wxb-resume">
-        <summary>Resume or claim by transaction hash</summary>
-        <p className="wxb-note">
-          Closed the page during the wait, or bridged from another device? Paste the hash of your Arbitrum or
-          Base bridge transaction. We find it on-chain and let you claim on the other side.
-        </p>
-        <form className="wxb-resume-form" onSubmit={onResume}>
-          <label className="wxb-sr" htmlFor="wxb-resume-hash">
-            Source transaction hash
-          </label>
-          <input
-            id="wxb-resume-hash"
-            type="text"
-            spellCheck="false"
-            autoComplete="off"
-            placeholder="0x… source transaction hash"
-            value={resumeInput}
-            onChange={(e) => setResumeInput(e.target.value)}
-          />
-          <button type="submit" className="wxb-button wxb-button-secondary" disabled={resumeBusy}>
-            {resumeBusy ? 'Looking up…' : 'Find transfer'}
-          </button>
-        </form>
-        {resumeError && (
-          <p className="wxb-error" role="alert">
-            {resumeError}
+        {walletCheck.status === 'blocked' && (
+          <p className="wxb-callout wxb-callout-danger" role="alert">
+            {walletCheck.reason}
           </p>
         )}
-      </details>
 
-      <p className="wxb-callout" role="note">
-        <strong>Coming from Ethereum?</strong> There is no direct Ethereum ↔ Base bridge for WXM. Bridge
-        Ethereum → Arbitrum first, then Arbitrum → Base here.{' '}
+        {needsDestinationGas && (
+          <p className="wxb-callout wxb-callout-warn" role="note">
+            You have no ETH on {destination.name}. You need a little there to claim your WXM.
+          </p>
+        )}
+
+        <button
+          type="button"
+          className="wxb-button wxb-button-primary wxb-button-block"
+          onClick={action.onClick}
+          disabled={action.disabled}
+        >
+          {action.label}
+        </button>
+
+        {!wallet.hasProvider && (
+          <p className="wxb-note wxb-note-center">
+            Use a browser with MetaMask or Rabby (both work with Ledger), or open this page inside your wallet app.
+          </p>
+        )}
+        {error && (
+          <p className="wxb-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <details className="wxb-details">
+          <summary>Transfer details</summary>
+          <dl className="wxb-facts">
+            <div>
+              <dt>Delivered to</dt>
+              <dd>{account ? 'Your wallet (' + shortAddress(account) + ')' : 'Your connected wallet'}</dd>
+            </div>
+            <div>
+              <dt>Wormhole fee</dt>
+              <dd>{fee === null ? '…' : formatAmount(fee, 18, 8) + ' ETH'}</dd>
+            </div>
+            <div>
+              <dt>Network gas</dt>
+              <dd>Paid in ETH on both chains</dd>
+            </div>
+            <div>
+              <dt>Token approval</dt>
+              <dd>Exact amount only, never unlimited</dd>
+            </div>
+            <div>
+              <dt>How it moves</dt>
+              <dd>
+                {sourceKey === 'arbitrum'
+                  ? 'Locked on Arbitrum, minted on Base'
+                  : 'Burned on Base, unlocked on Arbitrum'}
+              </dd>
+            </div>
+          </dl>
+        </details>
+      </div>
+
+      <div className="wxb-card" ref={transfersRef}>
+        <section aria-labelledby="wxb-transfers-title">
+          <h3 id="wxb-transfers-title" className="wxb-section-title">
+            Your transfers {pending > 0 && <span className="wxb-count">{pending} in progress</span>}
+          </h3>
+          {history.length === 0 ? (
+            <p className="wxb-note">Nothing here yet. Transfers are saved in this browser, so you can close the page and come back.</p>
+          ) : (
+            <ul className="wxb-transfers">
+              {history.map((entry) => (
+                <TransferItem
+                  key={entry.txHash}
+                  entry={entry}
+                  account={account}
+                  onUpdate={updateEntry}
+                  onRemove={dropEntry}
+                  onClaimed={refreshBalances}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <details className="wxb-details wxb-resume">
+          <summary>Can’t see your transfer? Find it</summary>
+          <p className="wxb-note">
+            Paste the transaction hash from the chain you sent from. It is in your wallet’s activity. This works
+            from any device.
+          </p>
+          <form className="wxb-resume-form" onSubmit={onResume}>
+            <label className="wxb-sr" htmlFor="wxb-resume-hash">
+              Transaction hash
+            </label>
+            <input
+              id="wxb-resume-hash"
+              type="text"
+              spellCheck="false"
+              autoComplete="off"
+              placeholder="0x… transaction hash"
+              value={resumeInput}
+              onChange={(e) => setResumeInput(e.target.value)}
+            />
+            <button type="submit" className="wxb-button wxb-button-secondary" disabled={resumeBusy}>
+              {resumeBusy ? 'Looking…' : 'Find transfer'}
+            </button>
+          </form>
+          {resumeError && (
+            <p className="wxb-error" role="alert">
+              {resumeError}
+            </p>
+          )}
+        </details>
+      </div>
+
+      <p className="wxb-note wxb-note-center">
+        Is your WXM on Ethereum?{' '}
         <button type="button" className="wxb-link" onClick={() => onNavigate('ethereum-base')}>
-          Show the 2-step path
+          See how to reach Base in 2 steps
         </button>
       </p>
     </div>

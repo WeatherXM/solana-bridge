@@ -5,7 +5,7 @@ import { buildClaimTx, extractSequenceFromReceipt, validateTransferVaa } from '.
 import { errorMessage, getReceipt, simulateClaim, waitForReceipt } from '../wtt/rpc';
 import { getProvider, sendGuardedTransaction, switchChain } from '../wtt/wallet';
 import { fetchSignedVaa } from '../wtt/wormholescan';
-import { TxLink, shortAddress } from './ui';
+import { ChainIcon, TxLink, shortAddress } from './ui';
 
 const POLL_MS = 20000;
 const EXPECTED_MS = 18 * 60 * 1000;
@@ -17,7 +17,16 @@ function isTransientError(err) {
   return /failed to fetch|load failed|networkerror|network error/i.test(String(err.message || ''));
 }
 
-const STEPS = ['Sent', 'Guardians signing', 'Ready to claim', 'Claimed'];
+const STEPS = ['Sent', 'On its way', 'Ready to claim', 'Claimed'];
+
+const PHASE_BADGES = {
+  confirming: 'Sending',
+  signing: 'On its way',
+  ready: 'Ready to claim',
+  claiming: 'Claiming',
+  claimed: 'Claimed',
+  error: 'Needs attention',
+};
 
 function stepIndex(phase) {
   if (phase === 'claimed') return 4;
@@ -200,40 +209,19 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
   return (
     <li className={'wxb-transfer wxb-transfer-' + phase}>
       <div className="wxb-transfer-top">
-        <div>
-          <strong>
-            {entry.amount ? entry.amount + ' WXM' : 'WXM transfer'} · {source.name} → {destination.name}
-          </strong>
-          <div className="wxb-transfer-meta">
-            <TxLink href={source.explorer + '/tx/' + txHash}>Source tx {shortAddress(txHash)}</TxLink>
-            <TxLink href={WORMHOLESCAN_UI + '/#/tx/' + txHash}>Wormholescan</TxLink>
-            {entry.claimTxHash && (
-              <TxLink href={destination.explorer + '/tx/' + entry.claimTxHash}>Claim tx</TxLink>
-            )}
-            {recipient && <span title={recipient}>to {shortAddress(recipient)}</span>}
+        <div className="wxb-transfer-title">
+          <span className="wxb-tab-icons">
+            <ChainIcon chain={sourceKey} size={26} />
+            <ChainIcon chain={destinationKey} size={26} />
+          </span>
+          <div>
+            <strong>{entry.amount ? entry.amount + ' WXM' : 'WXM transfer'}</strong>
+            <span>
+              {source.name} to {destination.name}
+            </span>
           </div>
         </div>
-        {(phase === 'claimed' || phase === 'error') && (
-          <button
-            type="button"
-            className="wxb-link"
-            onClick={() => {
-              if (
-                phase === 'error' &&
-                typeof window !== 'undefined' &&
-                !window.confirm(
-                  'Remove this transfer from your browser list? This does not cancel an on-chain transfer — save the source transaction hash first if it is unclaimed.'
-                )
-              ) {
-                return;
-              }
-              onRemove(txHash);
-            }}
-            aria-label="Remove this transfer from the list"
-          >
-            Remove
-          </button>
-        )}
+        <span className={'wxb-status wxb-status-' + phase}>{PHASE_BADGES[phase]}</span>
       </div>
 
       <ol className="wxb-progress" aria-label="Transfer progress">
@@ -258,10 +246,9 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
           </div>
           <p className="wxb-transfer-status">
             {phase === 'confirming'
-              ? 'Waiting for the source transaction to confirm on ' + source.name + '…'
-              : 'Waiting for ' + source.name + ' finality and Wormhole guardian signatures. This usually takes 15–20 minutes.'}{' '}
-            You can close this page and come back: this transfer is saved in this browser, and you can always
-            resume with the source transaction hash.
+              ? 'Confirming on ' + source.name + '…'
+              : 'Usually 15–20 minutes from when you sent it.'}{' '}
+            You can close this page. Come back in this browser to claim on {destination.name}.
           </p>
           {transientNote && <p className="wxb-note">{transientNote}</p>}
         </>
@@ -276,12 +263,11 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
             </p>
           )}
           <p className="wxb-transfer-status">
-            Signed and ready. Claim on {destination.name} to deliver the bridged WXM. This needs a little ETH on{' '}
-            {destination.name} for gas.
+            This WXM is ready. You need a little ETH on {destination.name} to claim it.
           </p>
           <button
             type="button"
-            className="wxb-button wxb-button-primary"
+            className="wxb-button wxb-button-primary wxb-button-block"
             onClick={onClaim}
             disabled={phase === 'claiming' || !account}
           >
@@ -295,7 +281,7 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
       )}
 
       {phase === 'claimed' && (
-        <p className="wxb-transfer-status wxb-ok">Claimed. WXM delivered on {destination.name}.</p>
+        <p className="wxb-transfer-status wxb-ok">Done. The WXM is on {destination.name}.</p>
       )}
 
       {error && (
@@ -308,6 +294,34 @@ export default function TransferItem({ entry, account, onUpdate, onRemove, onCla
           )}
         </p>
       )}
+
+      <div className="wxb-transfer-meta">
+        <TxLink href={source.explorer + '/tx/' + txHash}>Sent tx {shortAddress(txHash)}</TxLink>
+        {entry.claimTxHash && <TxLink href={destination.explorer + '/tx/' + entry.claimTxHash}>Claim tx</TxLink>}
+        <TxLink href={WORMHOLESCAN_UI + '/#/tx/' + txHash}>Wormholescan</TxLink>
+        {recipient && <span title={recipient}>To {shortAddress(recipient)}</span>}
+        {(phase === 'claimed' || phase === 'error') && (
+          <button
+            type="button"
+            className="wxb-link"
+            onClick={() => {
+              if (
+                phase === 'error' &&
+                typeof window !== 'undefined' &&
+                !window.confirm(
+                  'Remove this transfer from your browser list? This does not cancel an on-chain transfer — save the source transaction hash first if it is unclaimed.'
+                )
+              ) {
+                return;
+              }
+              onRemove(txHash);
+            }}
+            aria-label="Remove this transfer from the list"
+          >
+            Remove
+          </button>
+        )}
+      </div>
     </li>
   );
 }

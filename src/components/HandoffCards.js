@@ -1,6 +1,6 @@
 import React from 'react';
 import { ARBITRUM_NATIVE_BRIDGE_URL, CHAINS, ETHEREUM_WXM } from '../wtt/constants';
-import { ContractBadge } from './ui';
+import { ChainIcon, ContractBadge } from './ui';
 
 const ARBITRUM_WITHDRAW_URL =
   'https://bridge.arbitrum.io/?destinationChain=ethereum&sourceChain=arbitrum-one&token=' + ETHEREUM_WXM;
@@ -13,19 +13,55 @@ function ExternalButton({ href, children, variant = 'primary' }) {
   );
 }
 
+/** Ethereum -1-> Arbitrum -2-> Base, as a picture. The steps below say the same in words. */
+function RouteMap() {
+  return (
+    <div className="wxb-map" aria-hidden="true">
+      <div className="wxb-map-stop">
+        <ChainIcon chain="ethereum" size={44} />
+        <span>Ethereum</span>
+      </div>
+      <div className="wxb-map-leg">
+        <span>Step 1</span>
+      </div>
+      <div className="wxb-map-stop">
+        <ChainIcon chain="arbitrum" size={44} />
+        <span>Arbitrum</span>
+      </div>
+      <div className="wxb-map-leg">
+        <span>Step 2</span>
+      </div>
+      <div className="wxb-map-stop">
+        <ChainIcon chain="base" size={44} />
+        <span>Base</span>
+      </div>
+    </div>
+  );
+}
+
 function SwapWarning() {
   return (
     <div className="wxb-callout wxb-callout-danger" role="note">
-      <strong>Avoid these two shortcuts</strong>
+      <strong>Bridge your WXM. Don’t swap it.</strong>
+      <p>
+        Avoid “cross-chain swaps” in wallets and DEX apps. Swap quotes for WXM have shown up to 99% slippage.
+        Bridging is 1:1.
+      </p>
+    </div>
+  );
+}
+
+function BaseWarning() {
+  return (
+    <div className="wxb-callout wxb-callout-danger" role="note">
+      <strong>Two ways to lose WXM</strong>
       <ul>
         <li>
-          <b>Wallet “cross-chain swap” / DEX aggregators.</b> WXM liquidity on these routes is thin, and
-          swaps have been quoted at up to 99% slippage. Bridging is 1:1; swapping is not.
+          <b>Swapping instead of bridging.</b> Swap quotes in wallets and DEX apps have shown up to 99% slippage.
         </li>
         <li>
-          <b>Wrapping Ethereum WXM straight to Base with Wormhole.</b> That mints a different, unsupported
-          token. The only Base WXM is{' '}
-          <code>{CHAINS.base.wxm}</code>, which is backed by Arbitrum WXM.
+          <b>Sending Ethereum WXM straight to Base with Wormhole.</b> You would get a different, unsupported
+          token. The only Base WXM is <code>{CHAINS.base.wxm}</code>
         </li>
       </ul>
     </div>
@@ -34,50 +70,63 @@ function SwapWarning() {
 
 export function ArbitrumNativeCard({ onNavigate }) {
   return (
-    <div className="wxb-card">
-      <div className="wxb-card-head">
-        <h2>Ethereum ↔ Arbitrum</h2>
-        <p>Arbitrum’s official native bridge. 1:1, no slippage, no third-party liquidity.</p>
+    <div className="wxb-stack">
+      <div className="wxb-card">
+        <div className="wxb-card-head">
+          <h2>Ethereum ↔ Arbitrum</h2>
+          <p>Use Arbitrum’s official bridge. You get the same amount of WXM, 1:1.</p>
+        </div>
+
+        <div className="wxb-choices">
+          <div className="wxb-choice">
+            <div className="wxb-choice-route">
+              <ChainIcon chain="ethereum" size={32} />
+              <span aria-hidden="true">→</span>
+              <ChainIcon chain="arbitrum" size={32} />
+            </div>
+            <h3>Ethereum to Arbitrum</h3>
+            <p>
+              <b>About 15 minutes</b>
+              <br />
+              Send once. Your WXM arrives on Arbitrum.
+            </p>
+            <ExternalButton href={ARBITRUM_NATIVE_BRIDGE_URL}>Bridge to Arbitrum</ExternalButton>
+          </div>
+          <div className="wxb-choice">
+            <div className="wxb-choice-route">
+              <ChainIcon chain="arbitrum" size={32} />
+              <span aria-hidden="true">→</span>
+              <ChainIcon chain="ethereum" size={32} />
+            </div>
+            <h3>Arbitrum to Ethereum</h3>
+            <p>
+              <b>About 7 days</b>
+              <br />
+              Send, wait out Arbitrum’s security period, then claim.
+            </p>
+            <ExternalButton href={ARBITRUM_WITHDRAW_URL} variant="secondary">
+              Withdraw to Ethereum
+            </ExternalButton>
+          </div>
+        </div>
+
+        <div className="wxb-verify">
+          <h3>Check the token before you approve</h3>
+          <p>The bridge opens on bridge.arbitrum.io with WXM selected. The address there should match Ethereum WXM.</p>
+          <div className="wxb-badges">
+            <ContractBadge label="Ethereum WXM" address={ETHEREUM_WXM} explorer="https://etherscan.io" />
+            <ContractBadge label="Arbitrum WXM" address={CHAINS.arbitrum.wxm} explorer={CHAINS.arbitrum.explorer} />
+          </div>
+        </div>
+
+        <SwapWarning />
       </div>
 
-      <div className="wxb-badges">
-        <ContractBadge label="Ethereum WXM" address={ETHEREUM_WXM} explorer="https://etherscan.io" />
-        <ContractBadge label="Arbitrum WXM" address={CHAINS.arbitrum.wxm} explorer={CHAINS.arbitrum.explorer} />
-      </div>
-
-      <dl className="wxb-facts">
-        <div>
-          <dt>Rate</dt>
-          <dd>1 WXM → 1 WXM (0% slippage)</dd>
-        </div>
-        <div>
-          <dt>Ethereum → Arbitrum</dt>
-          <dd>about 15 minutes</dd>
-        </div>
-        <div>
-          <dt>Arbitrum → Ethereum</dt>
-          <dd>about 7 days (rollup challenge period), then a claim on Ethereum</dd>
-        </div>
-      </dl>
-
-      <p className="wxb-note">
-        This route runs on bridge.arbitrum.io. The link below opens it with WXM already selected. Check that
-        the token address shown there matches the Ethereum WXM address above before you approve anything.
-      </p>
-
-      <div className="wxb-actions">
-        <ExternalButton href={ARBITRUM_NATIVE_BRIDGE_URL}>Bridge Ethereum → Arbitrum</ExternalButton>
-        <ExternalButton href={ARBITRUM_WITHDRAW_URL} variant="secondary">
-          Withdraw Arbitrum → Ethereum
-        </ExternalButton>
-      </div>
-
-      <p className="wxb-note">
+      <p className="wxb-note wxb-note-center">
         Going on to Base?{' '}
         <button type="button" className="wxb-link" onClick={() => onNavigate('ethereum-base')}>
-          See the 2-step Ethereum ↔ Base path
+          See the 2 steps
         </button>
-        .
       </p>
     </div>
   );
@@ -87,44 +136,75 @@ export function EthereumBaseCard({ onNavigate }) {
   return (
     <div className="wxb-card">
       <div className="wxb-card-head">
-        <h2>Ethereum ↔ Base</h2>
-        <p>There is no direct WXM bridge between Ethereum and Base. It always goes through Arbitrum, in two steps.</p>
+        <h2>Ethereum to Base, in 2 steps</h2>
+        <p>There is no direct WXM bridge. Go through Arbitrum and keep the same amount, 1:1.</p>
       </div>
+
+      <RouteMap />
 
       <ol className="wxb-steps">
         <li>
-          <div className="wxb-step-num">1</div>
+          <span className="wxb-step-num">1</span>
           <div className="wxb-step-body">
-            <h3>Ethereum → Arbitrum</h3>
-            <p>Arbitrum Native Bridge · 1:1 · about 15 minutes</p>
-            <ExternalButton href={ARBITRUM_NATIVE_BRIDGE_URL}>Open Arbitrum Bridge with WXM</ExternalButton>
+            <h3>Ethereum to Arbitrum</h3>
+            <p>On Arbitrum’s official bridge. About 15 minutes.</p>
           </div>
+          <ExternalButton href={ARBITRUM_NATIVE_BRIDGE_URL}>Start step 1</ExternalButton>
         </li>
         <li>
-          <div className="wxb-step-num">2</div>
+          <span className="wxb-step-num">2</span>
           <div className="wxb-step-body">
-            <h3>Arbitrum → Base</h3>
-            <p>Wormhole Token Bridge, right here · 1:1 · about 15–20 minutes, then one claim on Base</p>
-            <button type="button" className="wxb-button wxb-button-primary" onClick={() => onNavigate('arbitrum-base', { sourceKey: 'arbitrum' })}>
-              Continue to Arbitrum → Base
-            </button>
+            <h3>Arbitrum to Base</h3>
+            <p>Right here. About 15–20 minutes, then claim on Base.</p>
           </div>
+          <button
+            type="button"
+            className="wxb-button wxb-button-secondary"
+            onClick={() => onNavigate('arbitrum-base', { sourceKey: 'arbitrum' })}
+          >
+            Go to step 2
+          </button>
         </li>
       </ol>
+      <p className="wxb-note">You need a little ETH for gas on Ethereum, Arbitrum and Base.</p>
 
-      <p className="wxb-note">
-        <b>Base → Ethereum</b> is the same path in reverse: bridge Base → Arbitrum here, then withdraw
-        Arbitrum → Ethereum on the Arbitrum Native Bridge (about 7 days). You need a little ETH for gas on
-        every chain you touch.
-      </p>
-
-      <SwapWarning />
+      <BaseWarning />
 
       <div className="wxb-badges">
         <ContractBadge label="Ethereum WXM" address={ETHEREUM_WXM} explorer="https://etherscan.io" />
         <ContractBadge label="Arbitrum WXM" address={CHAINS.arbitrum.wxm} explorer={CHAINS.arbitrum.explorer} />
         <ContractBadge label="Base WXM" address={CHAINS.base.wxm} explorer={CHAINS.base.explorer} />
       </div>
+
+      <details className="wxb-details">
+        <summary>Going from Base to Ethereum?</summary>
+        <ol className="wxb-steps">
+          <li>
+            <span className="wxb-step-num">1</span>
+            <div className="wxb-step-body">
+              <h3>Base to Arbitrum</h3>
+              <p>Right here. About 15–20 minutes, then claim on Arbitrum.</p>
+            </div>
+            <button
+              type="button"
+              className="wxb-button wxb-button-secondary"
+              onClick={() => onNavigate('arbitrum-base', { sourceKey: 'base' })}
+            >
+              Go to step 1
+            </button>
+          </li>
+          <li>
+            <span className="wxb-step-num">2</span>
+            <div className="wxb-step-body">
+              <h3>Arbitrum to Ethereum</h3>
+              <p>On Arbitrum’s official bridge. About 7 days, then claim on Ethereum.</p>
+            </div>
+            <ExternalButton href={ARBITRUM_WITHDRAW_URL} variant="secondary">
+              Open step 2
+            </ExternalButton>
+          </li>
+        </ol>
+      </details>
     </div>
   );
 }
