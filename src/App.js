@@ -7,7 +7,7 @@ import { ChainIcon, WeatherXMLogo } from './components/ui';
 // Wormhole Connect is large; only download it when the Solana tab is opened.
 const SolanaBridge = lazy(() => import('./components/SolanaBridge'));
 
-const REPO_URL = 'https://github.com/WeatherXM/solana-bridge';
+const REPO_URL = 'https://github.com/WeatherXM/wxm-bridge';
 const COMMIT_SHA = (process.env.REACT_APP_COMMIT_SHA || '').trim();
 const SHORT_SHA = /^[0-9a-f]{7,40}$/i.test(COMMIT_SHA) ? COMMIT_SHA.slice(0, 7) : '';
 const RUN_ID = /^\d+$/.test((process.env.REACT_APP_RUN_ID || '').trim()) ? process.env.REACT_APP_RUN_ID.trim() : '';

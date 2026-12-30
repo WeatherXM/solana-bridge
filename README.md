@@ -98,7 +98,7 @@ npx wrangler deploy --dry-run
 
 Production deployments are built from clean `src/` inside public GitHub Actions
 (`.github/workflows/ci-deploy.yml`) and cryptographically signed with
-[GitHub Build Provenance Attestations (Sigstore / SLSA)](https://github.com/WeatherXM/solana-bridge/attestations).
+[GitHub Build Provenance Attestations (Sigstore / SLSA)](https://github.com/WeatherXM/wxm-bridge/attestations).
 
 Anyone can verify that the JavaScript and HTML served by `https://bridge.weatherxm.network` match the
 exact source code in this repository:
@@ -119,8 +119,8 @@ computes their SHA-256 locally, and confirms the matching GitHub Sigstore attest
 MAIN_JS=$(curl -sS https://bridge.weatherxm.network/ | grep -oE '/static/js/main\.[0-9a-f]+\.js' | head -n1)
 curl -sS "https://bridge.weatherxm.network${MAIN_JS}" -o /tmp/live-main.js
 
-# 2. Verify its Sigstore/SLSA provenance directly against WeatherXM/solana-bridge
-gh attestation verify /tmp/live-main.js --repo WeatherXM/solana-bridge
+# 2. Verify its Sigstore/SLSA provenance directly against WeatherXM/wxm-bridge
+gh attestation verify /tmp/live-main.js --repo WeatherXM/wxm-bridge
 ```
 
 ### Option 3 — Run locally (zero host trust)
@@ -129,6 +129,6 @@ Because the Arbitrum ↔ Base bridge works against public RPCs and Wormholescan 
 you can also run it directly from source on your own machine:
 
 ```sh
-git clone https://github.com/WeatherXM/solana-bridge.git && cd solana-bridge
+git clone https://github.com/WeatherXM/wxm-bridge.git && cd solana-bridge
 npm ci && npm start
 ```

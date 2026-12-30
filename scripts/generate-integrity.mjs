@@ -30,7 +30,7 @@ function sha256File(absPath) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
-const repo = process.env.GITHUB_REPOSITORY || 'WeatherXM/solana-bridge';
+const repo = process.env.GITHUB_REPOSITORY || 'WeatherXM/wxm-bridge';
 const commit = process.env.REACT_APP_COMMIT_SHA || process.env.GITHUB_SHA || '';
 const runId = process.env.REACT_APP_RUN_ID || process.env.GITHUB_RUN_ID || '';
 

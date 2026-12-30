@@ -8,7 +8,7 @@
 import crypto from 'node:crypto';
 
 const origin = (process.argv[2] || 'https://bridge.weatherxm.network').replace(/\/+$/, '');
-const repo = process.env.WXM_BRIDGE_REPO || 'WeatherXM/solana-bridge';
+const repo = process.env.WXM_BRIDGE_REPO || 'WeatherXM/wxm-bridge';
 
 const reqHeaders = { 'User-Agent': 'wxm-bridge-verify/1.0' };
 if (process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET) {
