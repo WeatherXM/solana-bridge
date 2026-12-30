@@ -6,25 +6,6 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
-.bridge-github-link {
-  width: 100%;
-  text-align: center;
-  margin: 20px 0 10px 0;
-  font-size: 15px;
-}
-
-.bridge-github-link a {
-  color: #9e9e9e;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  transition: color 0.2s ease;
-  font-weight: 400;
-}
-
-.bridge-github-link a:hover {
-  color: #ffffff;
-}
 
 /* ---------------------------------------------------------------- shell */
 

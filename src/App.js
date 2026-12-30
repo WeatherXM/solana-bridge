@@ -151,22 +151,24 @@ function App() {
         )}
       </main>
 
-      {route !== SOLANA_ROUTE && (
-        <footer className="wxb-footer">
-          <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
-            Open source on GitHub
+      <footer className="wxb-footer">
+        <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+          Open source on GitHub
+        </a>
+        {SHORT_SHA && (
+          <a href={REPO_URL + '/commit/' + COMMIT_SHA} target="_blank" rel="noopener noreferrer">
+            Build {SHORT_SHA}
           </a>
-          {SHORT_SHA && (
-            <a href={REPO_URL + '/commit/' + COMMIT_SHA} target="_blank" rel="noopener noreferrer">
-              Build {SHORT_SHA}
-            </a>
-          )}
-          <a href={VERIFY_URL} target="_blank" rel="noopener noreferrer">
-            Verify build
-          </a>
-          <span>Arbitrum ↔ Base runs on the Wormhole Token Bridge</span>
-        </footer>
-      )}
+        )}
+        <a href={VERIFY_URL} target="_blank" rel="noopener noreferrer">
+          Verify build
+        </a>
+        <span>
+          {route === SOLANA_ROUTE
+            ? 'Ethereum ↔ Solana runs on Wormhole NTT'
+            : 'Arbitrum ↔ Base runs on the Wormhole Token Bridge'}
+        </span>
+      </footer>
     </div>
   );
 }
