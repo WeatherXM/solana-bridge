@@ -68,8 +68,20 @@ export const WTT_DECIMALS = 8;
 // Reference addresses shown on the guided handoff cards (not written to by this app).
 export const ETHEREUM_WXM = '0xde654f497A563dd7A121c176a125dD2F11F13a83';
 export const SOLANA_WXM = 'wxmJYe17a2oGJZJ1wDe6ZyRKUKmrLj2pJsavEdTVhPP';
+export const ETHEREUM_NTT_MANAGER = '0xD24AFd8ECa7b51BCf3C0e6B3ca94c301b121CccE';
+export const SOLANA_NTT_MANAGER = 'NttWixqwUHAnpXym3UYUySQZtb4C57EZxpH721JfLyF';
 export const ARBITRUM_NATIVE_BRIDGE_URL =
   'https://bridge.arbitrum.io/?destinationChain=arbitrum-one&sourceChain=ethereum&token=' +
+  ETHEREUM_WXM;
+export const PORTAL_ETH_TO_SOL_URL =
+  'https://portalbridge.com/?sourceChain=Ethereum&targetChain=Solana&sourceToken=' +
+  ETHEREUM_WXM +
+  '&targetToken=' +
+  SOLANA_WXM;
+export const PORTAL_SOL_TO_ETH_URL =
+  'https://portalbridge.com/?sourceChain=Solana&targetChain=Ethereum&sourceToken=' +
+  SOLANA_WXM +
+  '&targetToken=' +
   ETHEREUM_WXM;
 
 // 4-byte selectors. Checked against keccak256 in scripts/verify-onchain.mjs.

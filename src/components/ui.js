@@ -87,11 +87,11 @@ export function ChainIcon({ chain, size = 24 }) {
 }
 
 /** Verified-contract pill: label + shortened address, linking to the block explorer. */
-export function ContractBadge({ label, address, explorer }) {
+export function ContractBadge({ label, address, explorer, pathPrefix = '/token/' }) {
   return (
     <a
       className="wxb-badge"
-      href={explorer + '/token/' + address}
+      href={explorer + pathPrefix + address}
       target="_blank"
       rel="noopener noreferrer"
       title={label + ' contract: ' + address}

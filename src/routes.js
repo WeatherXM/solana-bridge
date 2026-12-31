@@ -2,7 +2,7 @@
 
 export const ROUTES = Object.freeze([
   { id: 'arbitrum-base', label: 'Arbitrum ↔ Base', tech: 'About 15–20 min', chains: ['arbitrum', 'base'] },
-  { id: 'ethereum-solana', label: 'Ethereum ↔ Solana', tech: 'With Wormhole', chains: ['ethereum', 'solana'] },
+  { id: 'ethereum-solana', label: 'Ethereum ↔ Solana', tech: 'Official Portal bridge', chains: ['ethereum', 'solana'] },
   { id: 'ethereum-arbitrum', label: 'Ethereum ↔ Arbitrum', tech: 'Official Arbitrum bridge', chains: ['ethereum', 'arbitrum'] },
   { id: 'ethereum-base', label: 'Ethereum ↔ Base', tech: '2 steps, via Arbitrum', chains: ['ethereum', 'base'] },
 ]);

@@ -1,100 +1,90 @@
 import React from 'react';
-import WormholeConnect from '@wormhole-foundation/wormhole-connect';
+import {
+  ETHEREUM_NTT_MANAGER,
+  ETHEREUM_WXM,
+  PORTAL_ETH_TO_SOL_URL,
+  PORTAL_SOL_TO_ETH_URL,
+  SOLANA_NTT_MANAGER,
+  SOLANA_WXM,
+} from '../wtt/constants';
+import { ExternalButton, SwapWarning } from './HandoffCards';
+import { ChainIcon, ContractBadge } from './ui';
 
-const appOrigin =
-  typeof window !== 'undefined' && window.location && window.location.origin
-    ? window.location.origin
-    : 'https://bridge.weatherxm.network';
-
-const wxmIconUrl = appOrigin + '/logo192.png';
-
-const config = {
-  networks: ['ethereum', 'solana'],
-  walletConnectProjectId: '7f190010b21bea4204fc338d8946d9d9',
-  routes: ['nttManual'],
-  rpcs: {
-    solana: appOrigin + '/rpc/solana',
-    ethereum: appOrigin + '/rpc/ethereum',
-  },
-  tokens: ['WXMeth', 'WXMsolana'],
-  tokensConfig: {
-    WXMeth: {
-      key: 'WXMeth',
-      symbol: 'WXM',
-      nativeChain: 'ethereum',
-      tokenId: {
-        chain: 'ethereum',
-        address: '0xde654f497A563dd7A121c176a125dD2F11F13a83',
-      },
-      icon: wxmIconUrl,
-      coinGeckoId: 'weatherxm-network',
-      color: '#FFFFFF',
-      decimals: {
-        default: 18,
-      },
-      foreignAssets: {
-        solana: {
-          address: 'wxmJYe17a2oGJZJ1wDe6ZyRKUKmrLj2pJsavEdTVhPP',
-          decimals: 9,
-        },
-      },
-    },
-    WXMsolana: {
-      key: 'WXMsolana',
-      symbol: 'WXM',
-      nativeChain: 'solana',
-      tokenId: {
-        chain: 'solana',
-        address: 'wxmJYe17a2oGJZJ1wDe6ZyRKUKmrLj2pJsavEdTVhPP',
-      },
-      icon: wxmIconUrl,
-      coinGeckoId: 'weatherxm-network',
-      color: '#FFFFFF',
-      decimals: {
-        default: 9,
-      },
-    },
-  },
-  nttGroups: {
-    SOLANA_WXM: {
-      nttManagers: [
-        {
-          chainName: 'ethereum',
-          address: '0xD24AFd8ECa7b51BCf3C0e6B3ca94c301b121CccE',
-          tokenKey: 'WXMeth',
-          transceivers: [
-            {
-              address: '0x8b209672c2120F84Ceb70b22416645F8912AD0f0',
-              type: 'wormhole',
-            },
-          ],
-        },
-        {
-          chainName: 'solana',
-          address: 'NttWixqwUHAnpXym3UYUySQZtb4C57EZxpH721JfLyF',
-          tokenKey: 'WXMsolana',
-          transceivers: [
-            {
-              address: 'NttWixqwUHAnpXym3UYUySQZtb4C57EZxpH721JfLyF',
-              type: 'wormhole',
-            },
-          ],
-        },
-      ],
-    },
-  },
-};
-
-const theme = {
-  background: {
-    default: '#000000',
-  },
-};
-
-// Ethereum <-> Solana (Wormhole NTT). This is the original solana-bridge app,
-// moved here unchanged so it can live behind a tab of the All-Chains bridge.
+// Ethereum <-> Solana (Wormhole NTT) handoff to Wormhole's official Portal Bridge.
+// WXM NTT is natively registered on portalbridge.com; deep links pre-select WXM on both chains.
 function SolanaBridge() {
-  return <WormholeConnect config={config} theme={theme} />;
+  return (
+    <div className="wxb-stack">
+      <div className="wxb-card">
+        <div className="wxb-card-head">
+          <h2>Ethereum ↔ Solana</h2>
+          <p>
+            Use Wormhole’s official Portal Bridge. Transfers run through WeatherXM’s native NTT
+            contracts (Portal applies a 0.1% bridge fee).
+          </p>
+        </div>
+
+        <div className="wxb-choices">
+          <div className="wxb-choice">
+            <div className="wxb-choice-route">
+              <ChainIcon chain="ethereum" size={32} />
+              <span aria-hidden="true">→</span>
+              <ChainIcon chain="solana" size={32} />
+            </div>
+            <h3>Ethereum to Solana</h3>
+            <p>
+              <b>About 19 minutes</b>
+              <br />
+              Opens Portal Bridge with Ethereum WXM → Solana WXM pre-selected.
+            </p>
+            <ExternalButton href={PORTAL_ETH_TO_SOL_URL}>Bridge to Solana</ExternalButton>
+          </div>
+          <div className="wxb-choice">
+            <div className="wxb-choice-route">
+              <ChainIcon chain="solana" size={32} />
+              <span aria-hidden="true">→</span>
+              <ChainIcon chain="ethereum" size={32} />
+            </div>
+            <h3>Solana to Ethereum</h3>
+            <p>
+              <b>About 18 seconds</b>
+              <br />
+              Opens Portal Bridge with Solana WXM → Ethereum WXM pre-selected.
+            </p>
+            <ExternalButton href={PORTAL_SOL_TO_ETH_URL} variant="secondary">
+              Bridge to Ethereum
+            </ExternalButton>
+          </div>
+        </div>
+
+        <div className="wxb-verify">
+          <h3>Check the tokens before you approve</h3>
+          <p>
+            Portal Bridge opens on portalbridge.com with WXM pre-selected on both chains. Verify the
+            token and NTT manager addresses match WeatherXM’s official contracts.
+          </p>
+          <div className="wxb-badges">
+            <ContractBadge label="Ethereum WXM" address={ETHEREUM_WXM} explorer="https://etherscan.io" />
+            <ContractBadge label="Solana WXM" address={SOLANA_WXM} explorer="https://solscan.io" />
+            <ContractBadge
+              label="ETH NTT Manager"
+              address={ETHEREUM_NTT_MANAGER}
+              explorer="https://etherscan.io"
+              pathPrefix="/address/"
+            />
+            <ContractBadge
+              label="SOL NTT Manager"
+              address={SOLANA_NTT_MANAGER}
+              explorer="https://solscan.io"
+              pathPrefix="/account/"
+            />
+          </div>
+        </div>
+
+        <SwapWarning />
+      </div>
+    </div>
+  );
 }
 
 export default SolanaBridge;
