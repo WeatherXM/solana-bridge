@@ -32,6 +32,9 @@ jobs:
       - name: Install dependencies (clean lockfile)
         run: npm ci --no-audit --no-fund --loglevel=error
 
+      - name: Security audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=critical
+
       - name: Run unit & Worker tests
         run: CI=true npm test
 
