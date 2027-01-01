@@ -1,5 +1,14 @@
 import fixture from './__fixtures__/wxm-arb-to-base-vaa.json';
-import { CHAINS, SELECTORS, ARBITRUM_NATIVE_BRIDGE_URL, getChain, otherChainKey } from './constants';
+import {
+  CHAINS,
+  SELECTORS,
+  ARBITRUM_NATIVE_BRIDGE_URL,
+  PORTAL_BRIDGE_URL,
+  PORTAL_ETH_TO_SOL_URL,
+  PORTAL_SOL_TO_ETH_URL,
+  getChain,
+  otherChainKey,
+} from './constants';
 import {
   addressToBytes32,
   base64ToHex,
@@ -68,6 +77,16 @@ describe('pinned constants', () => {
   test('Arbitrum native bridge link is pre-filled with Ethereum WXM', () => {
     expect(ARBITRUM_NATIVE_BRIDGE_URL).toBe(
       'https://bridge.arbitrum.io/?destinationChain=arbitrum-one&sourceChain=ethereum&token=0xde654f497A563dd7A121c176a125dD2F11F13a83'
+    );
+  });
+
+  test('Portal Bridge links use documented asset/targetAsset params with pinned WXM addresses', () => {
+    expect(PORTAL_BRIDGE_URL).toBe('https://portalbridge.com/');
+    expect(PORTAL_ETH_TO_SOL_URL).toBe(
+      'https://portalbridge.com/?sourceChain=Ethereum&targetChain=Solana&asset=0xde654f497A563dd7A121c176a125dD2F11F13a83&targetAsset=wxmJYe17a2oGJZJ1wDe6ZyRKUKmrLj2pJsavEdTVhPP'
+    );
+    expect(PORTAL_SOL_TO_ETH_URL).toBe(
+      'https://portalbridge.com/?sourceChain=Solana&targetChain=Ethereum&asset=wxmJYe17a2oGJZJ1wDe6ZyRKUKmrLj2pJsavEdTVhPP&targetAsset=0xde654f497A563dd7A121c176a125dD2F11F13a83'
     );
   });
 });

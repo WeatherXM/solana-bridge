@@ -73,15 +73,18 @@ export const SOLANA_NTT_MANAGER = 'NttWixqwUHAnpXym3UYUySQZtb4C57EZxpH721JfLyF';
 export const ARBITRUM_NATIVE_BRIDGE_URL =
   'https://bridge.arbitrum.io/?destinationChain=arbitrum-one&sourceChain=ethereum&token=' +
   ETHEREUM_WXM;
+export const PORTAL_BRIDGE_URL = 'https://portalbridge.com/';
+// Portal Bridge documented primary deep-link parameters (`asset` / `targetAsset`),
+// pinned to WeatherXM's mainnet token addresses (verified live on portalbridge.com).
 export const PORTAL_ETH_TO_SOL_URL =
-  'https://portalbridge.com/?sourceChain=Ethereum&targetChain=Solana&sourceToken=' +
+  'https://portalbridge.com/?sourceChain=Ethereum&targetChain=Solana&asset=' +
   ETHEREUM_WXM +
-  '&targetToken=' +
+  '&targetAsset=' +
   SOLANA_WXM;
 export const PORTAL_SOL_TO_ETH_URL =
-  'https://portalbridge.com/?sourceChain=Solana&targetChain=Ethereum&sourceToken=' +
+  'https://portalbridge.com/?sourceChain=Solana&targetChain=Ethereum&asset=' +
   SOLANA_WXM +
-  '&targetToken=' +
+  '&targetAsset=' +
   ETHEREUM_WXM;
 
 // 4-byte selectors. Checked against keccak256 in scripts/verify-onchain.mjs.
