@@ -5,7 +5,7 @@ import { ChainIcon, ContractBadge } from './ui';
 const ARBITRUM_WITHDRAW_URL =
   'https://bridge.arbitrum.io/?destinationChain=ethereum&sourceChain=arbitrum-one&token=' + ETHEREUM_WXM;
 
-function ExternalButton({ href, children, variant = 'primary' }) {
+export function ExternalButton({ href, children, variant = 'primary' }) {
   return (
     <a className={'wxb-button wxb-button-' + variant} href={href} target="_blank" rel="noopener noreferrer">
       {children} <span aria-hidden="true">↗</span>
@@ -39,7 +39,7 @@ function RouteMap() {
   );
 }
 
-function SwapWarning() {
+export function SwapWarning() {
   return (
     <div className="wxb-callout wxb-callout-danger" role="note">
       <strong>Bridge your WXM. Don’t swap it.</strong>

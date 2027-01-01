@@ -1,11 +1,9 @@
-import React, { Component, Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ROUTES, SOLANA_ROUTE, resolveInitialRoute } from './routes';
 import WttBridge from './components/WttBridge';
+import SolanaBridge from './components/SolanaBridge';
 import { ArbitrumNativeCard, EthereumBaseCard } from './components/HandoffCards';
 import { ChainIcon, WeatherXMLogo } from './components/ui';
-
-// Wormhole Connect is large; only download it when the Solana tab is opened.
-const SolanaBridge = lazy(() => import('./components/SolanaBridge'));
 
 const REPO_URL = 'https://github.com/WeatherXM/wxm-bridge';
 const COMMIT_SHA = (process.env.REACT_APP_COMMIT_SHA || '').trim();
@@ -15,36 +13,6 @@ const VERIFY_URL = RUN_ID
   ? REPO_URL + '/actions/runs/' + RUN_ID
   : REPO_URL + '/attestations';
 
-class SolanaErrorBoundary extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false };
-  }
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="wxb-card">
-          <div className="wxb-card-head">
-            <h2>Ethereum ↔ Solana</h2>
-            <p>This bridge did not load. We may have just released an update. Reload the page to try again.</p>
-          </div>
-          <button
-            type="button"
-            className="wxb-button wxb-button-primary"
-            onClick={() => window.location.reload()}
-          >
-            Reload page
-          </button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
 function initialRoute() {
   if (typeof window === 'undefined' || !window.location) return resolveInitialRoute();
   return resolveInitialRoute({ hostname: window.location.hostname, hash: window.location.hash });
@@ -52,14 +20,10 @@ function initialRoute() {
 
 function App() {
   const [route, setRoute] = useState(initialRoute);
-  // Once opened, the Solana bridge stays mounted (hidden) so an in-flight NTT
-  // transfer is not lost when the user looks at another tab.
-  const [solanaOpened, setSolanaOpened] = useState(route === SOLANA_ROUTE);
   const [directionRequest, setDirectionRequest] = useState(null);
 
   const go = useCallback((id, opts) => {
     setRoute(id);
-    if (id === SOLANA_ROUTE) setSolanaOpened(true);
     if (opts && opts.sourceKey) {
       setDirectionRequest({ sourceKey: opts.sourceKey, nonce: Date.now() });
     }
@@ -72,7 +36,6 @@ function App() {
     const onHash = () => {
       const next = resolveInitialRoute({ hostname: window.location.hostname, hash: window.location.hash });
       setRoute(next);
-      if (next === SOLANA_ROUTE) setSolanaOpened(true);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -123,18 +86,13 @@ function App() {
           <WttBridge onNavigate={go} directionRequest={directionRequest} />
         </section>
 
-        {solanaOpened && (
+        {route === SOLANA_ROUTE && (
           <section
             id="panel-ethereum-solana"
             role="tabpanel"
             aria-labelledby="tab-ethereum-solana"
-            hidden={route !== SOLANA_ROUTE}
           >
-            <SolanaErrorBoundary>
-              <Suspense fallback={<p className="wxb-loading">Loading the Ethereum ↔ Solana bridge…</p>}>
-                <SolanaBridge />
-              </Suspense>
-            </SolanaErrorBoundary>
+            <SolanaBridge />
           </section>
         )}
 
@@ -165,7 +123,7 @@ function App() {
         </a>
         <span>
           {route === SOLANA_ROUTE
-            ? 'Ethereum ↔ Solana runs on Wormhole NTT'
+            ? 'Ethereum ↔ Solana runs on Wormhole NTT via Portal Bridge'
             : 'Arbitrum ↔ Base runs on the Wormhole Token Bridge'}
         </span>
       </footer>
